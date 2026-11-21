@@ -33,8 +33,10 @@ export const GAME_CARDS: GameCard[] = [
   {
     slug: "fake-or-real",
     title: "Fake or Real?",
-    description: "Spot the fake cricket facts.",
+    description: "Create dated Fake or Real games for the app.",
+    href: "/games/fake-or-real",
     image: "/games/fake-or-real.png",
+    scheduled: true,
   },
   {
     slug: "guess-player-stats",

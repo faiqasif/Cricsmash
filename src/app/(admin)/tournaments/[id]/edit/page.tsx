@@ -4,26 +4,18 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { TournamentForm } from "@/components/tournaments/tournament-form";
 import { api } from "@/lib/api";
-import { fetchAllQuestions } from "@/lib/questions";
-import type { Question } from "@/lib/questions";
 import type { Tournament } from "@/lib/tournaments";
 
 export default function EditTournamentPage() {
   const params = useParams<{ id: string }>();
   const [tournament, setTournament] = useState<Tournament | null>(null);
-  const [templates, setTemplates] = useState<Question[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      api<Tournament>(`/api/v1/tournaments/${params.id}`),
-      fetchAllQuestions({ type: "tournament", status: "active", tournamentId: params.id }),
-    ])
-      .then(([item, questions]) => {
-        if (cancelled) return;
-        setTournament(item);
-        setTemplates(questions);
+    api<Tournament>(`/api/v1/tournaments/${params.id}`)
+      .then((item) => {
+        if (!cancelled) setTournament(item);
       })
       .catch(() => {
         if (!cancelled) setError("Tournament not found.");
@@ -45,5 +37,5 @@ export default function EditTournamentPage() {
     return <p className="text-sm text-zinc-500">Loading tournament...</p>;
   }
 
-  return <TournamentForm tournament={tournament} templates={templates} />;
+  return <TournamentForm tournament={tournament} templates={[]} />;
 }

@@ -1,6 +1,6 @@
 import { deleteDocument, getDocument, listDocuments, setDocument } from "@/lib/firebase";
 import type { Tournament, TournamentAnswer, TournamentListItem, TournamentListResponse } from "@/lib/tournaments";
-import { allQuestions, createQuestion, deleteQuestion, getQuestion } from "@/server/catalog";
+import { allCategories, allQuestions, createQuestion, deleteQuestion, getQuestion } from "@/server/catalog";
 import { CatalogConflictError, CatalogInputError, CatalogNotFoundError } from "@/server/catalog";
 
 const COLLECTION = "tournaments";
@@ -257,6 +257,71 @@ export async function updateTournament(id: string, value: unknown) {
   };
   await setDocument(COLLECTION, id, stored);
   return toTournament({ ...stored, id });
+}
+
+function tournamentCategory(name: string) {
+  const value = name.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return value.startsWith("quiz_tournament") || value.startsWith("quiz_tournmant");
+}
+
+export async function importTournamentQuestions(id: string, value: unknown) {
+  const snap = await getDocument(COLLECTION, id);
+  if (!snap) throw new CatalogNotFoundError("Tournament not found.");
+  const current = readTournament(snap.id, snap.data);
+  const body = asRecord(value, "Import body is invalid");
+  const rows = Array.isArray(body.questions) ? body.questions : [];
+  if (!rows.length) throw new CatalogInputError("Add at least one question");
+  if (rows.length > 200) throw new CatalogInputError("Import up to 200 questions at a time");
+  const categories = await allCategories();
+  const answers = [...current.answers];
+  const saved: { row: number; id: string; title: string }[] = [];
+  const failed: { row: number; message: string }[] = [];
+  for (const entry of rows) {
+    const record = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : null;
+    const row = record && typeof record.row === "number" ? record.row : 0;
+    try {
+      if (!record) throw new CatalogInputError("Question is invalid");
+      const categoryName = typeof record.category === "string" ? record.category.trim() : "";
+      const category = categories.find((item) => item.name.toLowerCase() === categoryName.toLowerCase());
+      if (!category || !tournamentCategory(category.name)) {
+        throw new CatalogInputError(`Category “${categoryName || "blank"}” is not a tournament category`);
+      }
+      const title = typeof record.title === "string" ? record.title.trim() : "";
+      const options = optionsFrom(record, row || saved.length + failed.length + 1);
+      const created = await createQuestion({
+        type: "tournament",
+        title,
+        category_id: category.id,
+        status: "active",
+        tournament_id: id,
+      });
+      answers.push({
+        id: crypto.randomUUID(),
+        question_id: created.id,
+        question_title: created.title,
+        question_status: created.status,
+        question_category_id: created.category_id,
+        question_tournament_id: id,
+        ...options,
+        used: false,
+        last_used_on: null,
+      });
+      saved.push({ row, id: created.id, title: created.title });
+    } catch (err) {
+      failed.push({
+        row,
+        message: err instanceof CatalogInputError ? err.message : "This row could not be saved",
+      });
+    }
+  }
+  const stored: StoredTournament = {
+    name: current.name,
+    answers,
+    created_at: current.created_at,
+    updated_at: new Date().toISOString(),
+  };
+  if (saved.length) await setDocument(COLLECTION, id, stored);
+  return { saved, failed, tournament: toTournament({ ...stored, id }) };
 }
 
 export async function deleteTournament(id: string) {

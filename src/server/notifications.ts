@@ -1,6 +1,7 @@
 import { GAME_CARDS } from "@/data/games";
 import { listDocuments, setDocument } from "@/lib/firebase";
 import { findDailyQuizByDate } from "@/server/daily-quiz";
+import { findFakeOrRealByDate } from "@/server/fake-or-real-game";
 import { gameMessageFits, notificationTopic, sendGameNotification } from "@/server/fcm";
 import { findPlayerDayByDate } from "@/server/player-of-the-day";
 import { findTeamByDate } from "@/server/team-of-the-day";
@@ -92,6 +93,37 @@ async function scheduledGame(
     return {
       option,
       data: quizThatFits(match, { title, body, game, gameTitle, playDate, gameOption: option }),
+    };
+  }
+  if (game === "fake-or-real") {
+    const match = await findFakeOrRealByDate(playDate);
+    if (!match) throw new NotificationInputError(`No Fake or Real game is scheduled for ${playDate}.`);
+    const count = match.items.length;
+    const option = `${count} question${count === 1 ? "" : "s"}`;
+    const asQuiz: StoredQuiz = {
+      id: match.id,
+      quiz_date: match.quiz_date,
+      status: match.status,
+      times_played: match.times_played,
+      items: match.items.map((item) => ({
+        id: item.id,
+        title: item.title,
+        format: "",
+        kind: "general",
+        category_name: item.category_name,
+        options: item.options.map((choice) => ({
+          player_id: "",
+          name: choice.name,
+          country: "",
+          photo_url: null,
+          correct: choice.correct,
+          option: choice.option,
+        })),
+      })),
+    };
+    return {
+      option,
+      data: quizThatFits(asQuiz, { title, body, game, gameTitle, playDate, gameOption: option }),
     };
   }
   if (game === "player-of-the-day") {

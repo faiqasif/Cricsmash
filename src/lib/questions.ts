@@ -1,6 +1,6 @@
 import { api } from "@/lib/api";
 
-export type QuestionType = "player" | "general" | "tournament" | "image" | "recent_match" | "famous_match";
+export type QuestionType = "player" | "general" | "tournament" | "image" | "recent_match" | "famous_match" | "fake_or_real";
 export type QuestionStatus = "active" | "inactive";
 
 export type Category = {
@@ -26,6 +26,12 @@ export type CategoryPayload = {
 export const GENERAL_CATEGORY_NAME = "General Questions";
 export const RECENT_MATCHES_CATEGORY_NAME = "Recent Matches";
 export const FAMOUS_MATCHES_CATEGORY_NAME = "Famous Matches";
+
+export const FOR_CATEGORY_NAMES = {
+  general: "FoR General Questions",
+  recent_match: "FoR Recent Matches",
+  famous_match: "FoR Famous Matches",
+} as const;
 
 export const CHOICE_QUESTION_SECTIONS = {
   general: {

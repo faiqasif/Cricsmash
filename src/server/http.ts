@@ -65,7 +65,7 @@ export function errorResponse(err: unknown) {
       return fail(
         403,
         "permission_denied",
-        "Firebase blocked this request. Sign in, and publish rules that allow signed-in access to players, playerCatalog, playerChanges, guessPlayerStats, notifications, categories, questions, teamOfTheDay, playerOfTheDay, and dailyQuizzes.",
+        "Firebase blocked this request. Sign in, and publish rules that allow signed-in access to players, playerCatalog, playerChanges, guessPlayerStats, notifications, categories, questions, teamOfTheDay, playerOfTheDay, dailyQuizzes, and fakeOrRealGames.",
       );
     }
     return fail(502, "firebase_error", err.message);

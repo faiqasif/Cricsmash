@@ -35,8 +35,12 @@ type QuestionsTableProps = {
   showUsed?: boolean;
   used?: string;
   toolbarExtra?: React.ReactNode;
+  headerExtra?: React.ReactNode;
   title?: string;
   description?: string;
+  showAdd?: boolean;
+  showEdit?: boolean;
+  showCorrect?: boolean;
 };
 
 export function QuestionsTable({
@@ -63,14 +67,18 @@ export function QuestionsTable({
   showUsed = false,
   used = "",
   toolbarExtra,
+  headerExtra,
   title = "Questions",
   description = "Create and manage all questions used in games and quizzes",
+  showAdd = true,
+  showEdit = true,
+  showCorrect = false,
 }: QuestionsTableProps) {
   const empty = !loading && questions.length === 0;
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
   const openMenu = useOpenMenu();
-  const colSpan = 4 + (showCategoryFilter ? 1 : 0);
+  const colSpan = 4 + (showCategoryFilter ? 1 : 0) + (showCorrect ? 1 : 0);
 
   return (
     <div>
@@ -91,6 +99,7 @@ export function QuestionsTable({
             <p className="mt-1 text-sm text-zinc-500">
               {description}
             </p>
+            {headerExtra}
           </div>
         </div>
         <HeaderActions />
@@ -130,13 +139,15 @@ export function QuestionsTable({
         ) : null}
 
         {toolbarExtra}
-        <Link
-          href={`${basePath}/new`}
-          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-purple px-6 text-sm font-medium text-white shadow-[0_0_24px_rgba(124,92,255,0.4)] transition hover:bg-[#6d4dff]"
-        >
-          <Plus className="size-4" />
-          Add New Question
-        </Link>
+        {showAdd ? (
+          <Link
+            href={`${basePath}/new`}
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-purple px-6 text-sm font-medium text-white shadow-[0_0_24px_rgba(124,92,255,0.4)] transition hover:bg-[#6d4dff]"
+          >
+            <Plus className="size-4" />
+            Add New Question
+          </Link>
+        ) : null}
       </div>
 
       <div className="mt-6 overflow-x-auto rounded-[28px] bg-card">
@@ -146,6 +157,7 @@ export function QuestionsTable({
               <th className="px-5 py-4 font-medium">#</th>
               <th className="px-5 py-4 font-medium">Question Title</th>
               {showCategoryFilter ? <th className="px-5 py-4 font-medium">Category</th> : null}
+              {showCorrect ? <th className="px-5 py-4 font-medium">Correct answer</th> : null}
               <th className="px-5 py-4 font-medium">
                 {showUsed ? (
                   <div>
@@ -188,6 +200,15 @@ export function QuestionsTable({
                       </span>
                     </td>
                   ) : null}
+                  {showCorrect ? (
+                    <td className="px-5 py-4 text-sm text-zinc-200">
+                      {question.correct_option === 1
+                        ? question.option_1 || "Fake"
+                        : question.correct_option === 2
+                          ? question.option_2 || "Real"
+                          : "—"}
+                    </td>
+                  ) : null}
                   <td className="px-5 py-4">
                     {showUsed ? (
                       <button
@@ -215,13 +236,15 @@ export function QuestionsTable({
                   </td>
                   <td className="px-5 py-4">
                     <div className="flex items-center gap-3">
-                      <Link
-                        href={`${basePath}/${question.id}/edit`}
-                        className="text-zinc-400 transition hover:text-white"
-                        aria-label={`Edit ${question.title}`}
-                      >
-                        <Pencil className="size-4" />
-                      </Link>
+                      {showEdit ? (
+                        <Link
+                          href={`${basePath}/${question.id}/edit`}
+                          className="text-zinc-400 transition hover:text-white"
+                          aria-label={`Edit ${question.title}`}
+                        >
+                          <Pencil className="size-4" />
+                        </Link>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => onDelete(question)}

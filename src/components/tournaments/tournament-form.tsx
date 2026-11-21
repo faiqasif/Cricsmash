@@ -4,21 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useFormik, type FormikErrors } from "formik";
-import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Trash2 } from "lucide-react";
 import { ErrorText } from "@/components/form/error-text";
-import { TournamentQuestionCreateSection } from "@/components/questions/tournament-question-create-section";
+import { TournamentQuestionImport } from "@/components/tournaments/tournament-question-import";
 import { ConfirmDeleteModal, openConfirm } from "@/components/ui/confirm-delete-modal";
 import { api, ApiError } from "@/lib/api";
 import {
   fetchAllCategories,
   fillTournamentTitle,
-  isQuizTournamentCategory,
   tournamentQuestionCategories,
   type Category,
   type Question,
 } from "@/lib/questions";
 import type { Tournament } from "@/lib/tournaments";
-import { questionInitialValues, questionPayloadFromValues, type QuestionFormValues } from "@/validation/question";
 import {
   firstTournamentError,
   tournamentInitialValues,
@@ -46,8 +44,6 @@ export function TournamentForm({ templates, tournament }: TournamentFormProps) {
   const editing = Boolean(tournament);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState("");
-  const [showSpecificQuestion, setShowSpecificQuestion] = useState(false);
-  const [editingAnswer, setEditingAnswer] = useState<TournamentAnswerFormValues | null>(null);
   const [pendingDelete, setPendingDelete] = useState<TournamentAnswerFormValues | null>(null);
 
   const formik = useFormik<TournamentFormValues>({
@@ -86,28 +82,15 @@ export function TournamentForm({ templates, tournament }: TournamentFormProps) {
       .catch(() => setCategories([]));
   }, []);
 
-  const questionCategories = useMemo(
-    () => tournamentQuestionCategories(categories),
-    [categories],
-  );
-
   const quizCategories = useMemo(() => {
-    const byId = new Map<string, { id: string; name: string }>();
-    for (const template of templates) {
-      if (template.category_id && template.category_name && isQuizTournamentCategory(template.category_name)) {
-        byId.set(template.category_id, { id: template.category_id, name: template.category_name });
-      }
-    }
+    const byId = new Map(tournamentQuestionCategories(categories).map((item) => [item.id, item]));
     for (const answer of formik.values.answers) {
-      if (!answer.category_id) continue;
-      const category = categories.find((item) => item.id === answer.category_id);
-      const name = category?.name || answer.category_name;
-      if (name && isQuizTournamentCategory(name)) {
-        byId.set(answer.category_id, { id: answer.category_id, name });
-      }
+      if (!answer.category_id || byId.has(answer.category_id)) continue;
+      const known = categories.find((item) => item.id === answer.category_id);
+      if (known) byId.set(known.id, known);
     }
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [categories, templates, formik.values.answers]);
+  }, [categories, formik.values.answers]);
 
   useEffect(() => {
     if (quizCategories.length === 0) {
@@ -123,70 +106,25 @@ export function TournamentForm({ templates, tournament }: TournamentFormProps) {
     .map((answer, index) => ({ answer, index }))
     .filter(({ answer }) => selectedCategoryId && answer.category_id === selectedCategoryId);
 
-  function addSpecificQuestion(values: QuestionFormValues) {
-    const category = categories.find((item) => item.id === values.category_id);
-    const clientId = `new-${crypto.randomUUID()}`;
-    void formik.setFieldValue("answers", [
-      ...formik.values.answers,
-      {
-        question_id: "",
-        client_id: clientId,
-        title: values.title.trim(),
-        category_id: values.category_id,
-        category_name: category?.name ?? "",
-        status: values.status,
-        is_new: true,
-        is_specific: true,
-        option_1: "",
-        option_2: "",
-        option_3: "",
-        option_4: "",
-        correct_option: "",
-      },
-    ]);
-    setSelectedCategoryId(values.category_id);
-    setShowSpecificQuestion(false);
-    setEditingAnswer(null);
+  function applyTournament(next: Tournament) {
+    void formik.setValues(tournamentInitialValues([], next));
+    if (next.answers.some((item) => item.question_category_id === selectedCategoryId)) return;
+    const first = next.answers.find((item) => item.question_category_id)?.question_category_id;
+    if (first) setSelectedCategoryId(first);
   }
 
-  async function saveSpecificQuestion(values: QuestionFormValues) {
-    if (!editingAnswer) return;
-    const category = categories.find((item) => item.id === values.category_id);
-    if (!editingAnswer.is_new && editingAnswer.question_id) {
-      await api(`/api/v1/questions/${editingAnswer.question_id}`, {
+  async function deleteAnswer(answer: TournamentAnswerFormValues) {
+    const nextAnswers = formik.values.answers.filter((item) => item.client_id !== answer.client_id);
+    if (editing && tournament) {
+      await api(`/api/v1/tournaments/${tournament.id}`, {
         method: "PUT",
-        body: JSON.stringify(questionPayloadFromValues(values, "tournament")),
+        body: JSON.stringify(tournamentPayloadFromValues({ ...formik.values, answers: nextAnswers })),
       });
+      if (answer.is_specific && answer.question_id) {
+        await api(`/api/v1/questions/${answer.question_id}`, { method: "DELETE" });
+      }
     }
-    void formik.setFieldValue(
-      "answers",
-      formik.values.answers.map((item) =>
-        item.client_id === editingAnswer.client_id
-          ? {
-              ...item,
-              title: values.title.trim(),
-              category_id: values.category_id,
-              category_name: category?.name ?? item.category_name,
-              status: values.status,
-            }
-          : item,
-      ),
-    );
-    setSelectedCategoryId(values.category_id);
-    setEditingAnswer(null);
-  }
-
-  async function deleteSpecificQuestion(answer: TournamentAnswerFormValues) {
-    if (!answer.is_new && answer.question_id) {
-      await api(`/api/v1/questions/${answer.question_id}`, { method: "DELETE" });
-    }
-    void formik.setFieldValue(
-      "answers",
-      formik.values.answers.filter((item) => item.client_id !== answer.client_id),
-    );
-    if (editingAnswer?.client_id === answer.client_id) {
-      setEditingAnswer(null);
-    }
+    void formik.setFieldValue("answers", nextAnswers);
   }
 
   async function saveTournament() {
@@ -261,7 +199,9 @@ export function TournamentForm({ templates, tournament }: TournamentFormProps) {
           {editing ? "Edit tournament" : "Add a new Tournament"}
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          Enter a tournament name. Shared question templates will insert that name automatically.
+          {editing
+            ? "Upload an Excel file to add questions. Each row is placed in the category named in the file."
+            : "Enter a tournament name. Questions are added from the tournament page after it is saved."}
         </p>
 
         {formik.status ? (
@@ -287,191 +227,83 @@ export function TournamentForm({ templates, tournament }: TournamentFormProps) {
           </label>
         </div>
 
-        {showSpecificQuestion ? (
-          <TournamentQuestionCreateSection
-            categories={questionCategories}
-            initialValues={{
-              ...questionInitialValues(),
-              category_id: selectedCategoryId,
-            }}
-            previewTournamentName={formik.values.name}
-            onSave={addSpecificQuestion}
-            onCancel={() => setShowSpecificQuestion(false)}
-          />
-        ) : editingAnswer ? (
-          <TournamentQuestionCreateSection
-            key={editingAnswer.client_id}
-            categories={questionCategories}
-            initialValues={{
-              title: editingAnswer.title,
-              category_id: editingAnswer.category_id,
-              status: editingAnswer.status,
-              option_1: "",
-              option_2: "",
-              option_3: "",
-              option_4: "",
-              correct_option: "",
-            }}
-            heading="Edit tournament specific question"
-            description="Update this question. It will still only be available on this tournament."
-            submitLabel="Save Question"
-            previewTournamentName={formik.values.name}
-            onSave={saveSpecificQuestion}
-            onCancel={() => setEditingAnswer(null)}
-          />
-        ) : (
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingAnswer(null);
-                setShowSpecificQuestion(true);
-              }}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-purple px-6 text-sm font-medium text-white shadow-[0_0_24px_rgba(124,92,255,0.35)]"
-            >
-              <Plus className="size-4" />
-              Create tournament specific question
-            </button>
-          </div>
-        )}
-
-        {quizCategories.length > 0 ? (
+        {editing && tournament ? (
           <div className="mt-8">
-            <p className={labelClass}>Category</p>
-            <p className="mb-3 text-sm text-zinc-500">
-              Select a category from Tournament Questions to see its templates.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {quizCategories.map((category) => {
-                const selected = category.id === selectedCategoryId;
-                return (
-                  <button
-                    type="button"
-                    key={category.id}
-                    onClick={() => setSelectedCategoryId(category.id)}
-                    className={`h-10 rounded-full px-5 text-sm font-medium transition ${
-                      selected
-                        ? "bg-purple text-white"
-                        : "border border-white/10 bg-[#121218] text-zinc-300 hover:border-purple/50"
-                    }`}
-                  >
-                    {category.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <p className="mt-8 rounded-2xl border border-white/8 bg-[#121218] px-5 py-4 text-sm text-zinc-400">
-            No tournament question templates yet.{" "}
-            <Link href="/questions/tournament/new" className="text-purple hover:underline">
-              Add them in Tournament Questions
-            </Link>
-            , then return here to fill answers.
-          </p>
-        )}
-
-        {quizCategories.length > 0 && visibleAnswers.length === 0 ? (
-          <p className="mt-8 rounded-2xl border border-white/8 bg-[#121218] px-5 py-4 text-sm text-zinc-400">
-            No tournament questions in this category yet.{" "}
-            <Link href="/questions/tournament/new" className="text-purple hover:underline">
-              Create a tournament question template
-            </Link>{" "}
-            and assign it to this category.
-          </p>
-        ) : null}
-
-        {visibleAnswers.map(({ answer, index }, visibleIndex) => (
-          <div key={answer.client_id || answer.question_id} className="mt-10">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-semibold text-white">Question {visibleIndex + 1}</h2>
-              {answer.is_specific ? (
-                <>
-                  <span className="rounded-full border border-purple/40 bg-purple/10 px-3 py-1 text-xs font-medium text-purple">
-                    This tournament only
-                  </span>
-                  <div className="ml-auto flex items-center gap-2">
-                    <button
-                      type="button"
-                      aria-label={`Edit ${answer.title}`}
-                      onClick={() => {
-                        setShowSpecificQuestion(false);
-                        setEditingAnswer(answer);
-                      }}
-                      className="inline-flex size-9 items-center justify-center rounded-full border border-white/10 text-zinc-400 transition hover:border-purple/40 hover:text-white"
-                    >
-                      <Pencil className="size-4" />
-                    </button>
+              <TournamentQuestionImport
+                tournamentId={tournament.id}
+                categoryName={quizCategories.find((item) => item.id === selectedCategoryId)?.name || quizCategories[0]?.name || "Quiz Tournament Team"}
+                onSaved={applyTournament}
+              />
+            </div>
+            {quizCategories.length > 0 ? (
+              <div className="mt-8">
+                <p className={labelClass}>Category</p>
+                <p className="mb-3 text-sm text-zinc-500">
+                  Questions from the Excel file appear under the category named in each row.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {quizCategories.map((category) => {
+                    const selected = category.id === selectedCategoryId;
+                    return (
+                      <button
+                        type="button"
+                        key={category.id}
+                        onClick={() => setSelectedCategoryId(category.id)}
+                        className={`h-10 rounded-full px-5 text-sm font-medium transition ${
+                          selected
+                            ? "bg-purple text-white"
+                            : "border border-white/10 bg-[#121218] text-zinc-300 hover:border-purple/50"
+                        }`}
+                      >
+                        {category.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <p className="mt-8 rounded-2xl border border-white/8 bg-[#121218] px-5 py-4 text-sm text-zinc-400">
+                No tournament categories yet. Add a category such as Quiz Tournament Team, then upload the Excel file.
+              </p>
+            )}
+            {quizCategories.length > 0 && visibleAnswers.length === 0 ? (
+              <p className="mt-8 rounded-2xl border border-white/8 bg-[#121218] px-5 py-4 text-sm text-zinc-400">
+                No questions in this category yet. Upload an Excel file to add them.
+              </p>
+            ) : null}
+            {visibleAnswers.map(({ answer }, visibleIndex) => {
+              const correct = Number(answer.correct_option);
+              return (
+                <div key={answer.client_id || answer.question_id} className="mt-8 rounded-2xl border border-white/8 bg-[#121218] px-5 py-5">
+                  <div className="flex items-start gap-3">
+                    <h2 className="text-lg font-semibold text-white">Question {visibleIndex + 1}</h2>
                     <button
                       type="button"
                       aria-label={`Delete ${answer.title}`}
                       onClick={() => openConfirm(setPendingDelete, answer)}
-                      className="inline-flex size-9 items-center justify-center rounded-full border border-white/10 text-zinc-400 transition hover:border-red-500/40 hover:text-red-400"
+                      className="ml-auto inline-flex size-9 items-center justify-center rounded-full border border-white/10 text-zinc-400 transition hover:border-red-500/40 hover:text-red-400"
                     >
                       <Trash2 className="size-4" />
                     </button>
                   </div>
-                </>
-              ) : null}
-            </div>
-            <textarea
-              readOnly
-              rows={3}
-              value={fillTournamentTitle(answer.title, formik.values.name)}
-              className={`mt-4 ${inputClass} resize-none border-white/8 text-zinc-200`}
-            />
-
-            <p className="mt-4 text-sm text-zinc-500">
-              Optional. To include this question, enter four options and select the radio next to
-              the correct answer.
-            </p>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              {OPTION_KEYS.map((name, optionIndex) => {
-                const fieldName = `answers.${index}.${name}`;
-                const selected = formik.values.answers[index].correct_option === String(optionIndex + 1);
-                return (
-                  <div key={name}>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void formik.setFieldValue(`answers.${index}.correct_option`, String(optionIndex + 1));
-                          void formik.setFieldTouched(`answers.${index}.correct_option`, true, false);
-                        }}
-                        className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${
-                          selected ? "border-purple" : "border-zinc-500"
-                        }`}
-                        aria-label={`Mark option ${OPTION_LABELS[optionIndex]} as correct`}
-                      >
-                        {selected ? <span className="size-3 rounded-full bg-purple" /> : null}
-                      </button>
-                      <span className="w-4 shrink-0 text-sm font-medium text-zinc-400">
-                        {OPTION_LABELS[optionIndex]}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <input
-                          name={fieldName}
-                          value={formik.values.answers[index][name]}
-                          onChange={formik.handleChange}
-                          onBlur={formik.handleBlur}
-                          placeholder={`Option ${optionIndex + 1}`}
-                          className={`${fieldClass} ${
-                            fieldError(fieldName) ? "border-red-500/50" : "border-white/8"
-                          }`}
-                        />
-                      </div>
-                    </div>
-                    <div className="pl-[52px]">
-                      <ErrorText message={fieldError(fieldName)} />
-                    </div>
+                  <p className="mt-3 text-sm text-zinc-200">{fillTournamentTitle(answer.title, formik.values.name)}</p>
+                  <div className="mt-4 grid gap-2 md:grid-cols-2">
+                    {OPTION_KEYS.map((name, optionIndex) => {
+                      const selected = correct === optionIndex + 1;
+                      return (
+                        <p key={name} className={`rounded-full border px-4 py-3 text-sm ${selected ? "border-purple text-white" : "border-white/8 text-zinc-400"}`}>
+                          {OPTION_LABELS[optionIndex]}. {answer[name] || "—"}
+                          {selected ? " · correct" : ""}
+                        </p>
+                      );
+                    })}
                   </div>
-                );
-              })}
-            </div>
-            <ErrorText message={fieldError(`answers.${index}.correct_option`)} />
+                </div>
+              );
+            })}
           </div>
-        ))}
-
+        ) : null}
         <div className="mt-10 flex flex-wrap gap-3">
           <Link
             href="/tournaments"
@@ -500,7 +332,7 @@ export function TournamentForm({ templates, tournament }: TournamentFormProps) {
         onClose={() => setPendingDelete(null)}
         onConfirm={async () => {
           if (!pendingDelete) return;
-          await deleteSpecificQuestion(pendingDelete);
+          await deleteAnswer(pendingDelete);
         }}
       />
     </>

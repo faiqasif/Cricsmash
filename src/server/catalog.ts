@@ -4,7 +4,7 @@ import { resolvePlayerMetric, slotFormats } from "@/server/quiz-metrics";
 
 const CATEGORIES = "categories";
 const QUESTIONS = "questions";
-const TYPES = ["player", "general", "tournament", "image", "recent_match", "famous_match"] as const;
+const TYPES = ["player", "general", "tournament", "image", "recent_match", "famous_match", "fake_or_real"] as const;
 const GENERAL_NAME = "General Questions";
 const RECENT_NAME = "Recent Matches";
 const FAMOUS_NAME = "Famous Matches";
@@ -74,7 +74,7 @@ function text(value: unknown, min: number, max: number, label: string) {
   return trimmed;
 }
 
-async function allCategories() {
+export async function allCategories() {
   const docs = await listDocuments(CATEGORIES);
   return docs
     .map((item) => readCategory(item.id, item.data))
@@ -337,7 +337,14 @@ async function buildQuestion(value: unknown, existing?: Question): Promise<Store
   const status = typeof body.status === "string" && body.status.trim() ? body.status.trim().toLowerCase() : "active";
   if (status !== "active" && status !== "inactive") throw new CatalogInputError("Invalid status");
   let categoryId = typeof body.category_id === "string" ? body.category_id.trim() : "";
-  if (CHOICE_TYPES.has(type) && !categoryId) {
+  if (type === "fake_or_real" && !categoryId) {
+    const requested = typeof body.category_name === "string" ? body.category_name.trim() : "";
+    const official = ["FoR General Questions", "FoR Recent Matches", "FoR Famous Matches"].find(
+      (name) => name.toLowerCase() === requested.toLowerCase(),
+    );
+    if (!official) throw new CatalogInputError("Category must be a Fake or Real category");
+    categoryId = (await ensureNamedCategory(official)).id;
+  } else if (CHOICE_TYPES.has(type) && !categoryId) {
     categoryId = (await ensureNamedCategory(choiceCategoryName(type))).id;
   } else if (!categoryId) {
     throw new CatalogInputError("Category is required");
@@ -360,6 +367,19 @@ async function buildQuestion(value: unknown, existing?: Question): Promise<Store
     if (new Set(keys).size !== 4) throw new CatalogInputError("Each option must be different");
     correct = typeof body.correct_option === "number" ? body.correct_option : Number.NaN;
     if (![1, 2, 3, 4].includes(correct)) throw new CatalogInputError("Correct option is required");
+  } else if (type === "fake_or_real") {
+    const written = typeof body.correct_answer === "string" ? body.correct_answer.trim().toLowerCase() : "";
+    const picked = body.correct_option === 1 || body.correct_option === 2
+      ? body.correct_option
+      : written === "fake"
+        ? 1
+        : written === "real"
+          ? 2
+          : Number.NaN;
+    if (picked !== 1 && picked !== 2) throw new CatalogInputError("Correct answer must be Fake or Real");
+    option1 = "Fake";
+    option2 = "Real";
+    correct = picked;
   }
   const now = new Date().toISOString();
   return {
@@ -429,6 +449,52 @@ export async function importGeneralQuestions(value: unknown) {
         option_3: record.option_3,
         option_4: record.option_4,
         correct_option: record.correct_option,
+      });
+      if (record.used === true) await setQuestionUsed(created.id, { used: true });
+      saved.push({ row, id: created.id, title: created.title });
+    } catch (err) {
+      failed.push({
+        row,
+        message: err instanceof CatalogInputError ? err.message : "This row could not be saved",
+      });
+    }
+  }
+  return { saved, failed };
+}
+
+const FOR_NAMES = ["FoR General Questions", "FoR Recent Matches", "FoR Famous Matches"] as const;
+
+export async function importFakeOrRealQuestions(value: unknown) {
+  const body = asRecord(value, "Import body is invalid");
+  if (!Array.isArray(body.questions) || body.questions.length === 0) {
+    throw new CatalogInputError("Add at least one statement");
+  }
+  if (body.questions.length > 200) throw new CatalogInputError("Import up to 200 statements at a time");
+  const fallback = typeof body.category === "string" ? body.category.trim() : "";
+  const categories = await allCategories();
+  const saved: { row: number; id: string; title: string }[] = [];
+  const failed: { row: number; message: string }[] = [];
+  for (const entry of body.questions) {
+    const record = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : null;
+    const row = record && typeof record.row === "number" ? record.row : 0;
+    try {
+      if (!record) throw new CatalogInputError("Statement is invalid");
+      const categoryName = (typeof record.category === "string" ? record.category.trim() : "") || fallback;
+      const official = FOR_NAMES.find((name) => name.toLowerCase() === categoryName.toLowerCase());
+      if (!official) {
+        throw new CatalogInputError("Category must be FoR General Questions, FoR Recent Matches, or FoR Famous Matches");
+      }
+      let match = categories.find((item) => item.name.toLowerCase() === official.toLowerCase());
+      if (!match) {
+        match = await ensureNamedCategory(official);
+        categories.push(match);
+      }
+      const created = await createQuestion({
+        type: "fake_or_real",
+        title: record.title,
+        category_id: match.id,
+        status: "active",
+        correct_answer: record.correct_answer,
       });
       if (record.used === true) await setQuestionUsed(created.id, { used: true });
       saved.push({ row, id: created.id, title: created.title });

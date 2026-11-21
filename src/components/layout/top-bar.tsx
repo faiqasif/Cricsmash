@@ -18,6 +18,12 @@ function breadcrumbsFor(pathname: string): { parent: string; current: string; pa
   }
   const questionSection = pathname.match(/^\/questions\/(player|general|tournament|recent|famous)(?:\/|$)/)?.[1];
   const questionParent = questionSection ? `/questions/${questionSection}` : "";
+  if (questionSection && /^\/questions\/(?:general|recent|famous)\/fake\/new$/.test(pathname)) {
+    return { parent: "Question", current: "Add a new question", parentHref: `${questionParent}?tab=fake` };
+  }
+  if (questionSection && /^\/questions\/(?:general|recent|famous)\/fake\/[^/]+\/edit$/.test(pathname)) {
+    return { parent: "Question", current: "Edit question", parentHref: `${questionParent}?tab=fake` };
+  }
   if (questionSection && pathname === `${questionParent}/new`) {
     return { parent: "Question", current: "Add a new question", parentHref: questionParent };
   }
