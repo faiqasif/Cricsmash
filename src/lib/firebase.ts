@@ -41,8 +41,27 @@ export function withFirebaseUser<T>(idToken: string, run: () => Promise<T>) {
   return firebaseUserToken.run(idToken, run);
 }
 
-function firebaseError(body: Json, fallback: string) {
-  const raw = body.error && typeof body.error === "object" ? String((body.error as Json).message ?? "") : "";
+function firebaseMessage(body: unknown): string {
+  if (Array.isArray(body)) {
+    for (const item of body) {
+      const message = firebaseMessage(item);
+      if (message) return message;
+    }
+    return "";
+  }
+  if (!body || typeof body !== "object") return "";
+  const record = body as Json;
+  const error = record.error;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object") {
+    const message = (error as Json).message;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return "";
+}
+
+function firebaseError(body: unknown, fallback: string) {
+  const raw = firebaseMessage(body);
   const message = /has not been used|SERVICE_DISABLED|Cloud Firestore API|does not exist/i.test(raw)
     ? `Cloud Firestore is not enabled for this project. In the Firebase console, create a Firestore database for ${projectId()}, then try again.`
     : raw || fallback;
@@ -107,7 +126,7 @@ async function firebaseFetch(url: URL, init?: RequestInit) {
   const text = await res.text();
   const parsed: unknown = text ? JSON.parse(text) : {};
   if (!res.ok) {
-    throw firebaseError((parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}) as Json, "Firebase request failed");
+    throw firebaseError(parsed, "Firebase request failed");
   }
   return parsed as Json;
 }

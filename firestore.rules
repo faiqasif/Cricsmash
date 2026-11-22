@@ -329,7 +329,7 @@ service cloud.firestore {
         && data.created_at is string;
     }
     match /players/{playerId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if true;
       allow create: if isSignedIn() && isValidPlayer(request.resource.data);
       allow update: if isSignedIn() && isValidPlayer(request.resource.data)
         && (!resource.data.keys().hasAny(['created_at']) || request.resource.data.created_at == resource.data.created_at);
@@ -337,19 +337,19 @@ service cloud.firestore {
     }
 
     match /playerCatalog/{docId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if true;
       allow create, update: if isSignedIn() && isValidPlayerCatalog(request.resource.data);
       allow delete: if false;
     }
 
     match /playerChanges/{changeId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if true;
       allow create, update: if isSignedIn() && isValidPlayerChange(request.resource.data);
       allow delete: if false;
     }
 
     match /guessPlayerStats/{questionId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if true;
       allow create: if isSignedIn() && isValidGuessPlayerStat(request.resource.data);
       allow update: if isSignedIn() && isValidGuessPlayerStat(request.resource.data)
         && request.resource.data.created_at == resource.data.created_at;
@@ -369,7 +369,7 @@ service cloud.firestore {
     }
 
     match /playerOfTheDay/{dayId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if true;
       allow create: if isSignedIn() && isValidPlayerOfTheDay(request.resource.data);
       allow update: if isSignedIn() && isValidPlayerOfTheDay(request.resource.data)
         && request.resource.data.created_at == resource.data.created_at;
@@ -377,7 +377,7 @@ service cloud.firestore {
     }
 
     match /teamOfTheDay/{teamId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if true;
       allow create: if isSignedIn() && isValidTeam(request.resource.data);
       allow update: if isSignedIn() && isValidTeam(request.resource.data)
         && request.resource.data.created_at == resource.data.created_at;
@@ -401,7 +401,7 @@ service cloud.firestore {
     }
 
     match /dailyQuizzes/{quizId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if true;
       allow create: if isSignedIn() && isValidDailyQuiz(request.resource.data);
       allow update: if isSignedIn() && isValidDailyQuiz(request.resource.data)
         && request.resource.data.created_at == resource.data.created_at;
@@ -409,7 +409,7 @@ service cloud.firestore {
     }
 
     match /fakeOrRealGames/{gameId} {
-      allow get, list: if isSignedIn();
+      allow get, list: if true;
       allow create: if isSignedIn() && isValidFakeOrRealGame(request.resource.data);
       allow update: if isSignedIn() && isValidFakeOrRealGame(request.resource.data)
         && request.resource.data.created_at == resource.data.created_at;
