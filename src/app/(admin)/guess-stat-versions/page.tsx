@@ -9,6 +9,7 @@ import { api, ApiError } from "@/lib/api";
 
 type VersionRow = {
   id: string;
+  release_version: string;
   guess_the_stat_version_number: number;
   created_at: string;
   question_count: number;
@@ -16,9 +17,10 @@ type VersionRow = {
 
 type VersionList = {
   items: VersionRow[];
-  current_version: number;
-  next_version: number;
+  current_version: string;
+  next_version: string;
   pending_count: number;
+  stats_json_path?: string;
 };
 
 function formatWhen(value: string) {
@@ -30,9 +32,10 @@ function formatWhen(value: string) {
 export default function GuessStatVersionsPage() {
   const openMenu = useOpenMenu();
   const [items, setItems] = useState<VersionRow[]>([]);
-  const [currentVersion, setCurrentVersion] = useState(0);
-  const [nextVersion, setNextVersion] = useState(1);
+  const [currentVersion, setCurrentVersion] = useState("");
+  const [nextVersion, setNextVersion] = useState("1.00");
   const [pendingCount, setPendingCount] = useState(0);
+  const [jsonPath, setJsonPath] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +48,7 @@ export default function GuessStatVersionsPage() {
     setCurrentVersion(data.current_version);
     setNextVersion(data.next_version);
     setPendingCount(data.pending_count);
+    setJsonPath(data.stats_json_path ?? "");
   }
 
   useEffect(() => {
@@ -69,15 +73,13 @@ export default function GuessStatVersionsPage() {
     setError("");
     setNotice("");
     try {
-      const created = await api<{ guess_the_stat_version_number: number; count: number }>("/api/v1/guess-stat-versions", {
+      const created = await api<{ release_version: string; count: number }>("/api/v1/guess-stat-versions", {
         method: "POST",
       });
       const data = await api<VersionList>("/api/v1/guess-stat-versions");
       applyList(data);
       setPage(1);
-      setNotice(
-        `Created guess_the_stat_version_number ${created.guess_the_stat_version_number} with ${created.count} question${created.count === 1 ? "" : "s"}.`,
-      );
+      setNotice(`Created version ${created.release_version} with ${created.count} question${created.count === 1 ? "" : "s"}.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not create the version.");
     } finally {
@@ -109,11 +111,10 @@ export default function GuessStatVersionsPage() {
           <div>
             <h1 className="text-[28px] font-semibold tracking-tight text-white sm:text-[32px]">Stat Version Numbers</h1>
             <p className="mt-1 text-sm text-zinc-400">
-              guess_the_stat_version_number{" "}
-              <span className="font-medium text-white">{currentVersion || "None yet"}</span>
+              Current version <span className="font-medium text-white">{currentVersion || "None yet"}</span>
             </p>
             <p className="mt-1 text-sm text-zinc-400">
-              Next <span className="font-medium text-white">{nextVersion}</span>
+              Next version <span className="font-medium text-white">{nextVersion || "1.00"}</span>
             </p>
           </div>
         </div>
@@ -130,7 +131,10 @@ export default function GuessStatVersionsPage() {
       <p className="mt-4 text-sm text-zinc-500">
         {pendingCount === 0
           ? "No Guess the Player Stats questions are waiting. Saves stay here until you create a version."
-          : `${pendingCount} question${pendingCount === 1 ? "" : "s"} will be included in guess_the_stat_version_number ${nextVersion}.`}
+          : `${pendingCount} question${pendingCount === 1 ? "" : "s"} will be included in version ${nextVersion || "1.00"}.`}
+        {jsonPath
+          ? ` Phones download ${jsonPath} from Storage when this version changes. Only the latest 3 files are kept.`
+          : " Creating a version saves the full question list as a JSON file in Storage and keeps the latest 3 files."}
       </p>
 
       {notice ? (
@@ -144,7 +148,7 @@ export default function GuessStatVersionsPage() {
         <table className="min-w-full text-left">
           <thead>
             <tr className="bg-[#16122A] text-xs font-medium uppercase tracking-wide text-zinc-400">
-              <th className="px-5 py-4 font-medium">guess_the_stat_version_number</th>
+              <th className="px-5 py-4 font-medium">Version</th>
               <th className="px-5 py-4 font-medium">Questions</th>
               <th className="px-5 py-4 font-medium">Created</th>
               <th className="px-5 py-4 font-medium">Details</th>
@@ -160,13 +164,13 @@ export default function GuessStatVersionsPage() {
             ) : items.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-5 py-12 text-center text-sm text-zinc-500">
-                  No stat versions yet. The first guess_the_stat_version_number will be 1.
+                  No stat versions yet. The first version will be 1.00.
                 </td>
               </tr>
             ) : (
               pageItems.map((item) => (
                 <tr key={item.id} className="border-b border-border last:border-0">
-                  <td className="px-5 py-4 text-sm font-medium text-white">{item.guess_the_stat_version_number}</td>
+                  <td className="px-5 py-4 text-sm font-medium text-white">{item.release_version}</td>
                   <td className="px-5 py-4 text-sm text-zinc-300">{item.question_count}</td>
                   <td className="px-5 py-4 text-sm text-zinc-300">{formatWhen(item.created_at)}</td>
                   <td className="px-5 py-4">

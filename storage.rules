@@ -5,5 +5,10 @@ service firebase.storage {
       allow read: if true;
       allow write: if false;
     }
+
+    match /stats/{file} {
+      allow read: if true;
+      allow write: if false;
+    }
   }
 }

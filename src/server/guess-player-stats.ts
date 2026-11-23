@@ -1,4 +1,6 @@
 import { commitWrites, deleteWrite, getDocument, listDocuments, replaceWrite } from "@/lib/firebase";
+import { isReleaseVersion, nextReleaseVersion } from "@/lib/players";
+import { uploadStatsSnapshot } from "@/server/player-storage";
 
 const COLLECTION = "guessPlayerStats";
 const PENDING = "guessPlayerStatsPending";
@@ -85,22 +87,44 @@ function wholeNumber(value: unknown, fallback: number) {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback;
 }
 
+function releaseForStatInteger(version: number) {
+  if (version <= 0) return null;
+  return (Math.round((1 + (version - 1) * 0.01) * 100) / 100).toFixed(2);
+}
+
+export function nextStatRelease(catalog: Record<string, unknown> | undefined, currentInteger: number) {
+  const stored = typeof catalog?.guess_the_stat_release_version === "string" ? catalog.guess_the_stat_release_version.trim() : "";
+  if (stored && isReleaseVersion(stored)) return nextReleaseVersion(stored);
+  return nextReleaseVersion(releaseForStatInteger(currentInteger));
+}
+
+export function currentStatRelease(catalog: Record<string, unknown> | undefined, currentInteger: number) {
+  const stored = typeof catalog?.guess_the_stat_release_version === "string" ? catalog.guess_the_stat_release_version.trim() : "";
+  if (stored && isReleaseVersion(stored)) return stored;
+  return releaseForStatInteger(currentInteger) ?? "";
+}
+
 export async function publishQueuedStatVersion() {
   const questions = await listPendingStatQuestions();
   if (!questions.length) throw new GuessStatInputError("No stat questions are waiting for a version.");
   if (questions.length > 150) throw new GuessStatInputError("Create a version before more than 150 stat questions are waiting.");
   const now = new Date().toISOString();
   const catalog = await getDocument("playerCatalog", "current");
-  const nextVersion = wholeNumber(catalog?.data.guess_the_stat_version_number, 0) + 1;
+  const currentInteger = wholeNumber(catalog?.data.guess_the_stat_version_number, 0);
+  const nextVersion = currentInteger + 1;
+  const release = nextStatRelease(catalog?.data, currentInteger);
+  const statsPath = await uploadStatsSnapshot(nextVersion, release);
   const playerVersion = wholeNumber(catalog?.data.version, 0);
-  const release = typeof catalog?.data.release_version === "string" ? catalog.data.release_version : "";
+  const playerRelease = typeof catalog?.data.release_version === "string" ? catalog.data.release_version : "";
   const catalogData: Record<string, unknown> = {
     version: playerVersion,
     player_version_number: wholeNumber(catalog?.data.player_version_number, playerVersion),
     guess_the_stat_version_number: nextVersion,
+    guess_the_stat_release_version: release,
+    stats_json_path: statsPath,
     updated_at: now,
   };
-  if (release) catalogData.release_version = release;
+  if (playerRelease) catalogData.release_version = playerRelease;
   const playersJson = typeof catalog?.data.players_json_path === "string" ? catalog.data.players_json_path : "";
   if (playersJson) catalogData.players_json_path = playersJson;
   const catalogWrite = replaceWrite("playerCatalog", "current", catalogData);
@@ -108,6 +132,7 @@ export async function publishQueuedStatVersion() {
   const writes = [
     replaceWrite("playerChanges", `stat-${nextVersion}`, {
       guess_the_stat_version_number: nextVersion,
+      release_version: release,
       stat_questions: questions.map((item) => ({
         question_id: item.question_id,
         op: item.op,
@@ -120,7 +145,7 @@ export async function publishQueuedStatVersion() {
     ...questions.map((item) => deleteWrite(PENDING, item.id)),
   ];
   await commitWrites(writes);
-  return { guess_the_stat_version_number: nextVersion, count: questions.length };
+  return { guess_the_stat_version_number: nextVersion, release_version: release, count: questions.length, stats_json_path: statsPath };
 }
 
 export async function listGuessPlayerStats(params: { q?: string; page?: number; pageSize?: number }) {

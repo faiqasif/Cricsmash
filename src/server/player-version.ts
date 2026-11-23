@@ -173,7 +173,15 @@ function wholeNumber(value: unknown, fallback: number) {
 
 function catalogRecord(
   now: string,
-  next: { version: number; release: string | null; playerVersionNumber: number; guessStatVersion: number; playersJsonPath?: string },
+  next: {
+    version: number;
+    release: string | null;
+    playerVersionNumber: number;
+    guessStatVersion: number;
+    playersJsonPath?: string;
+    guessStatRelease?: string;
+    statsJsonPath?: string;
+  },
 ) {
   const data: Record<string, unknown> = {
     version: next.version,
@@ -183,7 +191,18 @@ function catalogRecord(
   };
   if (next.release) data.release_version = next.release;
   if (next.playersJsonPath) data.players_json_path = next.playersJsonPath;
+  if (next.guessStatRelease) data.guess_the_stat_release_version = next.guessStatRelease;
+  if (next.statsJsonPath) data.stats_json_path = next.statsJsonPath;
   return data;
+}
+
+function carriedStatCatalog(catalog: StoredDocument | null) {
+  const release = typeof catalog?.data.guess_the_stat_release_version === "string" ? catalog.data.guess_the_stat_release_version.trim() : "";
+  const path = typeof catalog?.data.stats_json_path === "string" ? catalog.data.stats_json_path.trim() : "";
+  return {
+    ...(release ? { guessStatRelease: release } : {}),
+    ...(path ? { statsJsonPath: path } : {}),
+  };
 }
 
 function retryable(err: unknown) {
@@ -271,6 +290,7 @@ export async function commitPlayerWrites(
           playerVersionNumber: version,
           guessStatVersion: wholeNumber(catalog?.data.guess_the_stat_version_number, 0),
           playersJsonPath: playersJsonPath(version),
+          ...carriedStatCatalog(catalog),
         }),
       );
       catalogWrite.currentDocument = catalog?.updateTime ? { updateTime: catalog.updateTime } : { exists: false };
@@ -324,6 +344,7 @@ export async function publishQueuedVersion() {
           playerVersionNumber: version,
           guessStatVersion: wholeNumber(catalog?.data.guess_the_stat_version_number, 0),
           playersJsonPath: playersJsonPath(version),
+          ...carriedStatCatalog(catalog),
         }),
       );
       catalogWrite.currentDocument = catalog?.updateTime ? { updateTime: catalog.updateTime } : { exists: false };

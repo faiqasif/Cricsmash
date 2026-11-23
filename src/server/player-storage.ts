@@ -14,7 +14,13 @@ export function playersJsonPath(version: number) {
   return `players/v${version}.json`;
 }
 
+export function statsJsonPath(version: number) {
+  return `stats/v${version}.json`;
+}
+
 export const PLAYERS_LATEST_JSON = "players/latest.json";
+export const STATS_LATEST_JSON = "stats/latest.json";
+const KEEP_VERSIONED_JSON = 3;
 
 function storageBucket() {
   const bucket = process.env.FIREBASE_STORAGE_BUCKET?.trim();
@@ -135,11 +141,92 @@ async function putJson(objectPath: string, json: string, cacheControl: string) {
   }
 }
 
+export function statsSnapshot(
+  version: number,
+  release: string,
+  docs: { id: string; data: Record<string, unknown> }[],
+) {
+  const questions = docs
+    .map((doc) => ({
+      id: doc.id,
+      question: typeof doc.data.question === "string" ? doc.data.question : "",
+      answer: typeof doc.data.answer === "string" ? doc.data.answer : "",
+    }))
+    .filter((item) => item.question && item.answer)
+    .sort((left, right) => left.question.localeCompare(right.question));
+  return {
+    guess_the_stat_version_number: version,
+    release_version: release,
+    questions,
+  };
+}
+
+async function listObjectNames(prefix: string) {
+  const names: string[] = [];
+  let pageToken = "";
+  do {
+    const url = new URL(`https://storage.googleapis.com/storage/v1/b/${storageBucket()}/o`);
+    url.searchParams.set("prefix", prefix);
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${await storageToken()}` } });
+    if (!response.ok) {
+      const text = await response.text();
+      let message = text.slice(0, 240);
+      try {
+        const parsed = JSON.parse(text) as { error?: { message?: string } };
+        message = parsed.error?.message || message;
+      } catch {
+        // The storage API returned a non-JSON error page.
+      }
+      throw new Error(message || "Could not list the JSON files.");
+    }
+    const body = (await response.json()) as { items?: { name?: string }[]; nextPageToken?: string };
+    for (const item of body.items ?? []) {
+      if (item.name) names.push(item.name);
+    }
+    pageToken = body.nextPageToken ?? "";
+  } while (pageToken);
+  return names;
+}
+
+async function deleteObject(name: string) {
+  const response = await fetch(`https://storage.googleapis.com/storage/v1/b/${storageBucket()}/o/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${await storageToken()}` },
+  });
+  if (!response.ok && response.status !== 404) {
+    const text = await response.text();
+    throw new Error(text.slice(0, 240) || "Could not remove an old JSON file.");
+  }
+}
+
+export async function keepLatestVersionedJson(folder: "players" | "stats") {
+  const versioned = (await listObjectNames(`${folder}/`)).flatMap((name) => {
+    const match = new RegExp(`^${folder}/v(\\d+)\\.json$`).exec(name);
+    return match ? [{ name, version: Number(match[1]) }] : [];
+  });
+  versioned.sort((left, right) => right.version - left.version);
+  for (const item of versioned.slice(KEEP_VERSIONED_JSON)) {
+    await deleteObject(item.name);
+  }
+}
+
 export async function uploadPlayersSnapshot(version: number, release: string) {
   const docs = await listDocuments("players");
   const json = JSON.stringify(playersSnapshot(version, release, docs));
   const path = playersJsonPath(version);
   await putJson(path, json, "public, max-age=31536000, immutable");
   await putJson(PLAYERS_LATEST_JSON, json, "no-cache");
+  await keepLatestVersionedJson("players");
+  return path;
+}
+
+export async function uploadStatsSnapshot(version: number, release: string) {
+  const docs = await listDocuments("guessPlayerStats");
+  const json = JSON.stringify(statsSnapshot(version, release, docs));
+  const path = statsJsonPath(version);
+  await putJson(path, json, "public, max-age=31536000, immutable");
+  await putJson(STATS_LATEST_JSON, json, "no-cache");
+  await keepLatestVersionedJson("stats");
   return path;
 }

@@ -9,6 +9,7 @@ import { api, ApiError } from "@/lib/api";
 
 type VersionDetail = {
   id: string;
+  release_version: string;
   guess_the_stat_version_number: number;
   created_at: string;
   question_count: number;
@@ -64,7 +65,7 @@ export default function GuessStatVersionDetailPage() {
               Stat Version Numbers
             </Link>
             <h1 className="text-[28px] font-semibold tracking-tight text-white sm:text-[32px]">
-              {version ? `guess_the_stat_version_number ${version.guess_the_stat_version_number}` : "Version"}
+              {version ? `Version ${version.release_version}` : "Version"}
             </h1>
             <p className="mt-1 text-sm text-zinc-500">
               {version

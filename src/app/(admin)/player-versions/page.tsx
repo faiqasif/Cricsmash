@@ -131,7 +131,7 @@ export default function PlayerVersionsPage() {
         {pendingCount === 0
           ? "No player changes are waiting. Saves update the players immediately and stay here until you create a version."
           : `${pendingCount} player${pendingCount === 1 ? "" : "s"} will be included in ${nextVersion || "the next version"}. New players are included too.`}
-        {jsonPath ? ` Phones download ${jsonPath} from Storage when this version changes.` : " Creating a version also saves the full player list as a JSON file in Storage."}
+        {jsonPath ? ` Phones download ${jsonPath} from Storage when this version changes. Only the latest 3 JSON files are kept.` : " Creating a version also saves the full player list as a JSON file in Storage. Only the latest 3 JSON files are kept."}
       </p>
 
       {notice ? (
