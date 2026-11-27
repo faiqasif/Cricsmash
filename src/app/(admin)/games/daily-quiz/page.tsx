@@ -269,7 +269,7 @@ export default function DailyQuizListPage() {
                         <Link
                           href={`/games/daily-quiz/${item.id}/edit`}
                           className="rounded-full p-2 text-zinc-400 hover:bg-white/5 hover:text-white"
-                          aria-label={`Edit ${date.label}`}
+                          aria-label={`Regenerate ${date.label}`}
                         >
                           <Pencil className="size-4" />
                         </Link>

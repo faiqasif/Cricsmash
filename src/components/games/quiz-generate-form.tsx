@@ -20,15 +20,19 @@ function todayISO() {
 type QuizGenerateFormProps = {
   initialDate?: string;
   lockDate?: boolean;
+  initialCategories?: { category_id: string; count: number }[];
 };
 
-export function QuizGenerateForm({ initialDate, lockDate = false }: QuizGenerateFormProps) {
+export function QuizGenerateForm({ initialDate, lockDate = false, initialCategories = [] }: QuizGenerateFormProps) {
   const router = useRouter();
-  const minDate = todayISO();
+  const today = todayISO();
+  const minDate = lockDate && initialDate && initialDate < today ? initialDate : today;
   const [categories, setCategories] = useState<Category[]>([]);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [counts, setCounts] = useState<Record<string, string>>({});
-  const [quizDate, setQuizDate] = useState(initialDate || minDate);
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => initialCategories.map((item) => item.category_id));
+  const [counts, setCounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(initialCategories.map((item) => [item.category_id, String(item.count)])),
+  );
+  const [quizDate, setQuizDate] = useState(initialDate || today);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
 
@@ -106,11 +110,11 @@ export function QuizGenerateForm({ initialDate, lockDate = false }: QuizGenerate
       const data = await generateDailyQuiz({ quiz_date: quizDate, categories: payload });
       router.push(`/games/daily-quiz/${data.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not create the quiz.");
+      setError(err instanceof ApiError ? err.message : lockDate ? "Could not regenerate the quiz." : "Could not create the quiz.");
     } finally {
       setGenerating(false);
     }
-  }, [categories, counts, quizDate, router, selectedIds]);
+  }, [categories, counts, lockDate, quizDate, router, selectedIds]);
 
   return (
     <form
@@ -136,7 +140,9 @@ export function QuizGenerateForm({ initialDate, lockDate = false }: QuizGenerate
           onChange={(event) => setQuizDate(event.target.value)}
           className="h-12 w-full rounded-full border border-white/8 bg-[#0c0c10] px-5 text-sm text-white outline-none focus:border-purple/50 disabled:opacity-60"
         />
-        <span className="mt-1 block text-xs text-zinc-500">Today or a future date. This replaces any quiz already on that date.</span>
+        <span className="mt-1 block text-xs text-zinc-500">
+          {lockDate ? "This updates the quiz already saved for this date." : "Today or a future date. This replaces any quiz already on that date."}
+        </span>
       </label>
 
       <div className="mt-6">
@@ -198,7 +204,7 @@ export function QuizGenerateForm({ initialDate, lockDate = false }: QuizGenerate
           disabled={generating}
           className="h-12 shrink-0 rounded-full bg-purple px-6 text-sm font-medium text-white disabled:opacity-50"
         >
-          {generating ? "Creating…" : "Create questions"}
+          {generating ? (lockDate ? "Regenerating…" : "Creating…") : lockDate ? "Regenerate quiz" : "Create questions"}
         </button>
       </div>
     </form>

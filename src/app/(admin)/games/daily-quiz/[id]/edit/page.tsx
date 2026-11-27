@@ -14,11 +14,15 @@ export default function EditDailyQuizPage() {
   const openMenu = useOpenMenu();
   const params = useParams<{ id: string }>();
   const [date, setDate] = useState("");
+  const [categories, setCategories] = useState<{ category_id: string; count: number }[]>([]);
   const [error, setError] = useState("");
 
   useEffect(() => {
     getDailyQuiz(params.id)
-      .then((quiz) => setDate(quiz.quiz_date))
+      .then((quiz) => {
+        setDate(quiz.quiz_date);
+        setCategories(quiz.categories ?? []);
+      })
       .catch((err) =>
         setError(err instanceof ApiError ? err.message : "Could not load this quiz."),
       );
@@ -62,7 +66,11 @@ export default function EditDailyQuizPage() {
         </p>
       ) : null}
 
-      {date ? <QuizGenerateForm initialDate={date} lockDate /> : <p className="text-sm text-zinc-500">Loading…</p>}
+      {date ? (
+        <QuizGenerateForm initialDate={date} initialCategories={categories} lockDate />
+      ) : (
+        <p className="text-sm text-zinc-500">Loading…</p>
+      )}
     </div>
   );
 }

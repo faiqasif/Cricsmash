@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CalendarDays, Menu, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarDays, Menu, RefreshCw, Trash2 } from "lucide-react";
 import { HeaderActions } from "@/components/layout/header-actions";
 import { useOpenMenu } from "@/components/layout/admin-shell";
 import { ConfirmDeleteModal } from "@/components/ui/confirm-delete-modal";
@@ -117,10 +117,10 @@ export default function DailyQuizDetailPage() {
               <HeaderActions />
               <Link
                 href={`/games/daily-quiz/${quiz.id}/edit`}
-                className="rounded-full p-2 text-zinc-400 hover:bg-white/5 hover:text-white"
-                aria-label="Edit quiz"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-purple px-4 text-sm font-medium text-white"
               >
-                <Pencil className="size-4" />
+                <RefreshCw className="size-4" />
+                Regenerate quiz
               </Link>
               <button
                 type="button"

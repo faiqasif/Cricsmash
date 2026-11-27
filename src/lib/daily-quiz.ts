@@ -29,6 +29,7 @@ export type DailyQuiz = {
   status: DailyQuizStatus;
   times_played: number;
   items: DailyQuizItem[];
+  categories?: DailyQuizGenerateCategory[];
 };
 
 export type DailyQuizListItem = {

@@ -103,14 +103,28 @@ function readQuiz(id: string, data: Record<string, unknown>): StoredQuiz & { id:
   };
 }
 
-function toQuiz(quiz: StoredQuiz & { id: string }): DailyQuiz {
+function toQuiz(quiz: StoredQuiz & { id: string }, categories?: { category_id: string; count: number }[]): DailyQuiz {
   return {
     id: quiz.id,
     quiz_date: quiz.quiz_date,
     status: quiz.status,
     times_played: quiz.times_played,
     items: quiz.items.map(({ question_id: _questionId, ...item }) => item),
+    ...(categories ? { categories } : {}),
   };
+}
+
+function categoriesFromItems(items: StoredItem[], questions: Question[]) {
+  const byId = new Map(questions.map((question) => [question.id, question.category_id]));
+  const counts = new Map<string, number>();
+  const order: string[] = [];
+  for (const item of items) {
+    const categoryId = item.question_id ? byId.get(item.question_id) : "";
+    if (!categoryId) continue;
+    if (!counts.has(categoryId)) order.push(categoryId);
+    counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
+  }
+  return order.map((categoryId) => ({ category_id: categoryId, count: counts.get(categoryId) ?? 0 }));
 }
 
 function storedBody(quiz: StoredQuiz & { id: string }): StoredQuiz {
@@ -189,7 +203,8 @@ export async function findDailyQuizByDate(playDate: string) {
 export async function getDailyQuiz(id: string) {
   const snap = await getDocument(COLLECTION, id);
   if (!snap) throw new CatalogNotFoundError("Daily quiz not found.");
-  return toQuiz(await refreshPast(readQuiz(snap.id, snap.data)));
+  const quiz = await refreshPast(readQuiz(snap.id, snap.data));
+  return toQuiz(quiz, categoriesFromItems(quiz.items, await allQuestions()));
 }
 
 export async function getTodayDailyQuiz() {
@@ -249,7 +264,6 @@ export async function generateDailyQuiz(value: unknown) {
   const body = asRecord(value, "Quiz body is invalid");
   const rawDate = typeof body.quiz_date === "string" && body.quiz_date.trim() ? body.quiz_date : todayUTC();
   const quizDate = dateKey(rawDate);
-  if (quizDate < todayUTC()) throw new CatalogInputError("Quiz date cannot be in the past");
   if (!Array.isArray(body.categories) || body.categories.length === 0) {
     throw new CatalogInputError("Select at least one category");
   }
@@ -278,6 +292,7 @@ export async function generateDailyQuiz(value: unknown) {
   const players = await listActivePlayers();
   const quizzes = await allQuizzes();
   const existing = quizzes.find((quiz) => quiz.quiz_date === quizDate);
+  if (quizDate < todayUTC() && !existing) throw new CatalogInputError("Quiz date cannot be in the past");
   const uses = formatUses(questions, quizzes);
   if (existing) forgetQuizFormats(uses, existing.items, quizzes.filter((quiz) => quiz.id !== existing.id));
   const generalLastUsed = new Map(questions.filter((question) => question.type === "general").map((question) => [question.id, question.last_used_on]));
@@ -388,7 +403,6 @@ export async function generateDailyQuiz(value: unknown) {
   if (existing) {
     const stored: StoredQuiz = {
       ...storedBody(existing),
-      status: defaultStatus(quizDate),
       items,
       updated_at: now,
     };
