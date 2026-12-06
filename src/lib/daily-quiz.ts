@@ -85,6 +85,12 @@ export function getDailyQuiz(id: string) {
   return api<DailyQuiz>(`/api/v1/daily-quiz/${id}`);
 }
 
+export function recheckDailyQuiz(id: string) {
+  return api<{ quiz: DailyQuiz; updated_players: number; missing_players: string[] }>(`/api/v1/daily-quiz/${id}/recheck`, {
+    method: "POST",
+  });
+}
+
 export function generateDailyQuiz(input: {
   quiz_date?: string;
   categories: DailyQuizGenerateCategory[];

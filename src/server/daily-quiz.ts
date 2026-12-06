@@ -4,8 +4,8 @@ import { allQuestions, getCategory, saveQuestionUsage } from "@/server/catalog";
 import { CatalogInputError, CatalogNotFoundError } from "@/server/catalog";
 import type { Question } from "@/lib/questions";
 import type { Player } from "@/lib/players";
-import { getPlayer, listActivePlayers } from "@/server/players";
-import { correctPlayerIndexes } from "@/server/quiz-metrics";
+import { getPlayer, listActivePlayers, listAllPlayers } from "@/server/players";
+import { correctPlayerIndexes, formatOptionStat, playerStatValue } from "@/server/quiz-metrics";
 import { pickPlayerCategory, pickTournamentCategory, type FormatUses, type TournamentQuizAnswer } from "@/server/quiz-slots";
 import { listTournamentQuizAnswers, saveTournamentAnswerDates } from "@/server/tournaments";
 
@@ -205,6 +205,93 @@ export async function getDailyQuiz(id: string) {
   if (!snap) throw new CatalogNotFoundError("Daily quiz not found.");
   const quiz = await refreshPast(readQuiz(snap.id, snap.data));
   return toQuiz(quiz, categoriesFromItems(quiz.items, await allQuestions()));
+}
+
+function optionChanged(left: DailyQuizPlayer, right: DailyQuizPlayer) {
+  return (
+    left.name !== right.name ||
+    left.country !== right.country ||
+    (left.photo_url ?? null) !== (right.photo_url ?? null) ||
+    (left.value ?? "") !== (right.value ?? "") ||
+    (left.correct === true) !== (right.correct === true)
+  );
+}
+
+export async function recheckDailyQuiz(id: string) {
+  const snap = await getDocument(COLLECTION, id);
+  if (!snap) throw new CatalogNotFoundError("Daily quiz not found.");
+  const quiz = await refreshPast(readQuiz(snap.id, snap.data));
+  const players = new Map((await listAllPlayers()).map((player) => [player.id, player]));
+  const updated = new Set<string>();
+  const missing: string[] = [];
+  let changed = false;
+
+  function loadPlayer(playerId: string) {
+    return players.get(playerId) ?? null;
+  }
+
+  const items: StoredItem[] = [];
+  for (const item of quiz.items) {
+    const hasPlayers = item.options.some((option) => option.player_id);
+    if (!hasPlayers || item.kind === "general" || item.kind === "tournament" || item.metric === "general" || item.metric === "tournament") {
+      items.push(item);
+      continue;
+    }
+    const loaded: Player[] = [];
+    let complete = true;
+    const refreshed = [];
+    for (const option of item.options) {
+      if (!option.player_id) {
+        refreshed.push(option);
+        continue;
+      }
+      const player = loadPlayer(option.player_id);
+      if (!player) {
+        complete = false;
+        if (!missing.includes(option.name || option.player_id)) missing.push(option.name || option.player_id);
+        refreshed.push(option);
+        continue;
+      }
+      loaded.push(player);
+      const value = item.metric
+        ? formatOptionStat(item.metric, playerStatValue(player, item.format, item.country ?? "", item.metric)) || undefined
+        : option.value;
+      refreshed.push({
+        ...option,
+        name: player.name,
+        country: player.country,
+        photo_url: player.photo_url,
+        value,
+      });
+    }
+    const nextOptions = refreshed;
+    if (complete && item.metric) {
+      const correct = new Set(correctPlayerIndexes(loaded, item.format, item.country ?? "", item.metric, item.title));
+      const unique = correct.size === 1;
+      let playerIndex = 0;
+      for (let index = 0; index < nextOptions.length; index += 1) {
+        const option = nextOptions[index];
+        if (!option.player_id) continue;
+        nextOptions[index] = { ...option, correct: unique && correct.has(playerIndex) };
+        playerIndex += 1;
+      }
+    }
+    item.options.forEach((option, index) => {
+      const next = nextOptions[index];
+      if (!option.player_id || !next || !optionChanged(option, next)) return;
+      changed = true;
+      updated.add(option.player_id);
+    });
+    items.push({ ...item, options: nextOptions });
+  }
+
+  const nextQuiz = { ...quiz, items, updated_at: changed ? new Date().toISOString() : quiz.updated_at };
+  if (changed) await setDocument(COLLECTION, quiz.id, storedBody(nextQuiz));
+  return {
+    quiz: toQuiz(nextQuiz),
+    updated_players: updated.size,
+    missing_players: missing,
+  };
 }
 
 export async function getTodayDailyQuiz() {

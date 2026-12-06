@@ -7,7 +7,6 @@ import {
   ChevronDown,
   Eye,
   Menu,
-  Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -265,13 +264,6 @@ export default function DailyQuizListPage() {
                           aria-label={`View ${date.label}`}
                         >
                           <Eye className="size-4" />
-                        </Link>
-                        <Link
-                          href={`/games/daily-quiz/${item.id}/edit`}
-                          className="rounded-full p-2 text-zinc-400 hover:bg-white/5 hover:text-white"
-                          aria-label={`Regenerate ${date.label}`}
-                        >
-                          <Pencil className="size-4" />
                         </Link>
                         <button
                           type="button"

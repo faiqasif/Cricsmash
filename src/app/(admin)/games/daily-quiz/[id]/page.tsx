@@ -13,6 +13,7 @@ import {
   formatQuizDate,
   getDailyQuiz,
   quizStatusLabel,
+  recheckDailyQuiz,
   type DailyQuiz,
 } from "@/lib/daily-quiz";
 
@@ -32,6 +33,8 @@ export default function DailyQuizDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -49,6 +52,26 @@ export default function DailyQuizDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function recheck() {
+    setRechecking(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await recheckDailyQuiz(params.id);
+      setQuiz(result.quiz);
+      const missing = result.missing_players.length > 0 ? ` Could not find ${result.missing_players.join(", ")}.` : "";
+      setNotice(
+        result.updated_players === 0
+          ? `Every player in this quiz already has the latest data.${missing}`
+          : `Updated ${result.updated_players} player${result.updated_players === 1 ? "" : "s"} with their latest data.${missing}`,
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not recheck this quiz.");
+    } finally {
+      setRechecking(false);
+    }
+  }
 
   const date = quiz ? formatQuizDate(quiz.quiz_date) : null;
 
@@ -115,13 +138,15 @@ export default function DailyQuizDetailPage() {
             </div>
             <div className="flex items-center gap-2">
               <HeaderActions />
-              <Link
-                href={`/games/daily-quiz/${quiz.id}/edit`}
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-purple px-4 text-sm font-medium text-white"
+              <button
+                type="button"
+                onClick={() => void recheck()}
+                disabled={rechecking}
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-purple px-4 text-sm font-medium text-white disabled:opacity-60"
               >
-                <RefreshCw className="size-4" />
-                Regenerate quiz
-              </Link>
+                <RefreshCw className={`size-4 ${rechecking ? "animate-spin" : ""}`} />
+                {rechecking ? "Rechecking…" : "Recheck"}
+              </button>
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
@@ -132,6 +157,10 @@ export default function DailyQuizDetailPage() {
               </button>
             </div>
           </div>
+
+          {notice ? (
+            <p className="mt-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">{notice}</p>
+          ) : null}
 
           <h2 className="mt-6 text-lg font-semibold text-white">All Question({quiz.items.length})</h2>
           <div className="mt-4 space-y-4">

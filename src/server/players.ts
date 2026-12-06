@@ -486,6 +486,10 @@ export async function listActivePlayers() {
   return (await allPlayers()).filter((player) => player.status === "active");
 }
 
+export async function listAllPlayers() {
+  return allPlayers();
+}
+
 async function allPlayers() {
   const docs = await listDocuments(PLAYERS);
   return docs
