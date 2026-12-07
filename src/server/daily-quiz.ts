@@ -509,6 +509,45 @@ export async function generateDailyQuiz(value: unknown) {
   return toQuiz({ ...stored, id });
 }
 
+export async function updateDailyQuizItem(quizId: string, itemId: string, value: unknown) {
+  const body = asRecord(value, "Question body is invalid.");
+  const title = typeof body.title === "string" ? body.title.trim() : "";
+  if (title.length < 4 || title.length > 300) throw new CatalogInputError("Title must be between 4 and 300 characters.");
+  const submitted = body.options;
+  if (!Array.isArray(submitted)) throw new CatalogInputError("Options are required.");
+  const snap = await getDocument(COLLECTION, quizId);
+  if (!snap) throw new CatalogNotFoundError("Daily quiz not found.");
+  const existing = readQuiz(snap.id, snap.data);
+  const current = existing.items.find((item) => item.id === itemId);
+  if (!current) throw new CatalogNotFoundError("Question not found.");
+  if (submitted.length !== current.options.length) throw new CatalogInputError("Keep the same number of options.");
+  let correctCount = 0;
+  const options = current.options.map((option, index) => {
+    const row = asRecord(submitted[index], "Option is invalid.");
+    const name = typeof row.name === "string" ? row.name.trim() : "";
+    if (name.length < 1 || name.length > 120) throw new CatalogInputError("Each option needs a name between 1 and 120 characters.");
+    const detail = typeof row.value === "string" ? row.value.trim() : "";
+    if (detail.length > 80) throw new CatalogInputError("Option detail must be 80 characters or less.");
+    const correct = row.correct === true;
+    if (correct) correctCount += 1;
+    return {
+      ...option,
+      name,
+      value: detail || undefined,
+      correct,
+      option: typeof option.option === "number" ? option.option : index + 1,
+    };
+  });
+  if (correctCount !== 1) throw new CatalogInputError("Mark one option as the correct answer.");
+  const stored: StoredQuiz = {
+    ...storedBody(existing),
+    items: existing.items.map((item) => (item.id === itemId ? { ...item, title, options } : item)),
+    updated_at: new Date().toISOString(),
+  };
+  await setDocument(COLLECTION, existing.id, stored);
+  return toQuiz({ ...stored, id: existing.id });
+}
+
 export async function updateDailyQuizStatus(id: string, value: unknown) {
   const body = asRecord(value, "Status body is invalid");
   const status = typeof body.status === "string" ? body.status.trim() : "";
@@ -561,6 +600,24 @@ export async function answerDailyQuizItem(itemId: string, value: unknown): Promi
   for (const quiz of quizzes) {
     const item = quiz.items.find((entry) => entry.id === itemId);
     if (!item) continue;
+    const marked = item.options.filter((entry) => entry.correct);
+    if (marked.length === 1) {
+      const correct = marked[0];
+      const selected = item.options.find((entry) => (playerId && entry.player_id === playerId) || (option != null && entry.option === option));
+      const selectedMatches = Boolean(
+        selected &&
+          ((playerId && selected.player_id && selected.player_id === correct.player_id) ||
+            (option != null && selected.option === correct.option) ||
+            selected === correct),
+      );
+      return {
+        correct: selectedMatches,
+        selected_player_id: playerId || selected?.player_id || undefined,
+        correct_player_ids: correct.player_id ? [correct.player_id] : undefined,
+        selected_option: selected?.option,
+        correct_option: correct.option,
+      };
+    }
     const playerOptions = item.options.filter((entry) => entry.player_id);
     if (playerOptions.length >= 4 && item.metric && item.metric !== "general" && item.metric !== "tournament") {
       const players: Player[] = [];

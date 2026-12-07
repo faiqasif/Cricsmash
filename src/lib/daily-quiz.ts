@@ -101,6 +101,17 @@ export function generateDailyQuiz(input: {
   });
 }
 
+export function updateDailyQuizItem(
+  quizId: string,
+  itemId: string,
+  input: { title: string; options: { name: string; value?: string; correct: boolean }[] },
+) {
+  return api<DailyQuiz>(`/api/v1/daily-quiz/${quizId}/items/${itemId}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
 export function updateDailyQuizStatus(id: string, status: DailyQuizStatus) {
   return api<DailyQuiz>(`/api/v1/daily-quiz/${id}`, {
     method: "PATCH",
