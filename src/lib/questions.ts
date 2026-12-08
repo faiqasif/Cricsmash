@@ -1,6 +1,14 @@
 import { api } from "@/lib/api";
 
-export type QuestionType = "player" | "general" | "tournament" | "image" | "recent_match" | "famous_match" | "fake_or_real";
+export type QuestionType =
+  | "player"
+  | "general"
+  | "tournament"
+  | "image"
+  | "recent_match"
+  | "famous_match"
+  | "guess_match"
+  | "fake_or_real";
 export type QuestionStatus = "active" | "inactive";
 
 export type Category = {
@@ -26,12 +34,19 @@ export type CategoryPayload = {
 export const GENERAL_CATEGORY_NAME = "General Questions";
 export const RECENT_MATCHES_CATEGORY_NAME = "Recent Matches";
 export const FAMOUS_MATCHES_CATEGORY_NAME = "Famous Matches";
+export const GUESS_MATCH_CATEGORY_NAME = "Guess the Match";
 
 export const FOR_CATEGORY_NAMES = {
   general: "FoR General Questions",
   recent_match: "FoR Recent Matches",
   famous_match: "FoR Famous Matches",
 } as const;
+
+export type FakeOrRealSectionType = keyof typeof FOR_CATEGORY_NAMES;
+
+export function fakeOrRealCategoryName(type: string) {
+  return type in FOR_CATEGORY_NAMES ? FOR_CATEGORY_NAMES[type as FakeOrRealSectionType] : null;
+}
 
 export const CHOICE_QUESTION_SECTIONS = {
   general: {
@@ -51,6 +66,12 @@ export const CHOICE_QUESTION_SECTIONS = {
     name: FAMOUS_MATCHES_CATEGORY_NAME,
     path: "/questions/famous",
     heading: "Famous Matches",
+  },
+  guess_match: {
+    type: "guess_match",
+    name: GUESS_MATCH_CATEGORY_NAME,
+    path: "/questions/guess-match",
+    heading: "Guess the Match",
   },
 } as const;
 

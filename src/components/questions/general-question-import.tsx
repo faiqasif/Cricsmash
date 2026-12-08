@@ -18,7 +18,7 @@ export function GeneralQuestionImport({
   heading = "Import general questions",
 }: {
   onSaved: () => Promise<void> | void;
-  type?: "general" | "recent_match" | "famous_match";
+  type?: "general" | "recent_match" | "famous_match" | "guess_match";
   categoryName?: string;
   downloadName?: string;
   heading?: string;

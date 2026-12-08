@@ -4,11 +4,17 @@ import { resolvePlayerMetric, slotFormats } from "@/server/quiz-metrics";
 
 const CATEGORIES = "categories";
 const QUESTIONS = "questions";
-const TYPES = ["player", "general", "tournament", "image", "recent_match", "famous_match", "fake_or_real"] as const;
+const TYPES = ["player", "general", "tournament", "image", "recent_match", "famous_match", "guess_match", "fake_or_real"] as const;
 const GENERAL_NAME = "General Questions";
 const RECENT_NAME = "Recent Matches";
 const FAMOUS_NAME = "Famous Matches";
-const CHOICE_TYPES = new Set(["general", "recent_match", "famous_match"]);
+const GUESS_MATCH_NAME = "Guess the Match";
+const CHOICE_TYPES = new Set(["general", "recent_match", "famous_match", "guess_match"]);
+const FOR_SECTION_NAMES: Record<string, string> = {
+  general: "FoR General Questions",
+  recent_match: "FoR Recent Matches",
+  famous_match: "FoR Famous Matches",
+};
 
 export class CatalogInputError extends Error {
   constructor(message: string) {
@@ -195,6 +201,7 @@ async function ensureNamedCategory(name: string) {
 function choiceCategoryName(type: string) {
   if (type === "recent_match") return RECENT_NAME;
   if (type === "famous_match") return FAMOUS_NAME;
+  if (type === "guess_match") return GUESS_MATCH_NAME;
   return GENERAL_NAME;
 }
 
@@ -419,7 +426,8 @@ export async function importGeneralQuestions(value: unknown) {
   }
   if (body.questions.length > 200) throw new CatalogInputError("Import up to 200 questions at a time");
   const categories = await allCategories();
-  const importType = body.type === "recent_match" || body.type === "famous_match" ? body.type : "general";
+  const importType =
+    body.type === "recent_match" || body.type === "famous_match" || body.type === "guess_match" ? body.type : "general";
   const sectionName = choiceCategoryName(importType);
   const saved: { row: number; id: string; title: string }[] = [];
   const failed: { row: number; message: string }[] = [];
@@ -536,6 +544,38 @@ export async function setQuestionUsed(id: string, value: unknown) {
   };
   await setDocument(QUESTIONS, id, stored);
   return readQuestion(id, stored);
+}
+
+export async function resetSectionUsed(value: unknown) {
+  const body = asRecord(value, "Reset body is invalid");
+  const section = typeof body.section === "string" ? body.section.trim() : "";
+  const kind = body.kind === "fake_or_real" ? "fake_or_real" : "quiz";
+  if (!CHOICE_TYPES.has(section)) throw new CatalogInputError("Choose a question section to reset");
+  let matches: (question: Question) => boolean;
+  if (kind === "fake_or_real") {
+    const forName = FOR_SECTION_NAMES[section];
+    if (!forName) throw new CatalogInputError("This section has no Fake or Real questions");
+    const category = (await allCategories()).find((item) => item.name.toLowerCase() === forName.toLowerCase());
+    if (!category) return { reset: 0 };
+    matches = (question) => question.type === "fake_or_real" && question.category_id === category.id;
+  } else {
+    matches = (question) => question.type === section;
+  }
+  const now = new Date().toISOString();
+  let reset = 0;
+  for (const question of await allQuestions()) {
+    if (!matches(question)) continue;
+    if (!question.used && !question.last_used_on && (question.used_formats ?? []).length === 0) continue;
+    await setDocument(QUESTIONS, question.id, {
+      ...questionToStored(question),
+      used: false,
+      last_used_on: null,
+      used_formats: [],
+      updated_at: now,
+    });
+    reset += 1;
+  }
+  return { reset };
 }
 
 export async function saveQuestionUsage(question: Question, usage: { used: boolean; lastUsedOn: string | null; usedFormats: string[] }) {

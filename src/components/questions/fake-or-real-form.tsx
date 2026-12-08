@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { ErrorText } from "@/components/form/error-text";
 import { StatusCard } from "@/components/questions/tournament-question-fields";
 import { api, ApiError } from "@/lib/api";
-import { FOR_CATEGORY_NAMES, type Category, type ChoiceQuestionType, type Question } from "@/lib/questions";
+import { FOR_CATEGORY_NAMES, type Category, type FakeOrRealSectionType, type Question } from "@/lib/questions";
 
 const inputClass =
   "w-full rounded-[22px] border bg-[#0c0c10] px-5 py-4 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-purple/50";
@@ -24,7 +24,7 @@ export function FakeOrRealForm({
   question,
   categories,
 }: {
-  section: ChoiceQuestionType;
+  section: FakeOrRealSectionType;
   question?: Question;
   categories: Category[];
 }) {

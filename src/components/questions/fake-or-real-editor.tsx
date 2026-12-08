@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { FakeOrRealForm } from "@/components/questions/fake-or-real-form";
 import { api } from "@/lib/api";
-import type { Category, CategoryListResponse, ChoiceQuestionType, Question } from "@/lib/questions";
+import type { Category, CategoryListResponse, FakeOrRealSectionType, Question } from "@/lib/questions";
 
-export function NewFakeOrRealPage({ section }: { section: ChoiceQuestionType }) {
+export function NewFakeOrRealPage({ section }: { section: FakeOrRealSectionType }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState("");
 
@@ -27,7 +27,7 @@ export function NewFakeOrRealPage({ section }: { section: ChoiceQuestionType }) 
   return <FakeOrRealForm section={section} categories={categories} />;
 }
 
-export function EditFakeOrRealPage({ section }: { section: ChoiceQuestionType }) {
+export function EditFakeOrRealPage({ section }: { section: FakeOrRealSectionType }) {
   const params = useParams<{ id: string }>();
   const [question, setQuestion] = useState<Question | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);

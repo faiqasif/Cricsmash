@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
 import { ConfirmDeleteModal, openConfirm } from "@/components/ui/confirm-delete-modal";
+import { ConfirmResetModal } from "@/components/ui/confirm-reset-modal";
 import { FakeOrRealImport } from "@/components/questions/fake-or-real-import";
 import { GeneralQuestionImport } from "@/components/questions/general-question-import";
 import { QuestionsTable } from "@/components/questions/questions-table";
 import { api } from "@/lib/api";
 import {
   CHOICE_QUESTION_SECTIONS,
-  FOR_CATEGORY_NAMES,
+  fakeOrRealCategoryName,
   type Category,
   type CategoryListResponse,
   type ChoiceQuestionType,
@@ -18,8 +20,11 @@ import {
 
 export function ChoiceQuestionsPage({ type }: { type: ChoiceQuestionType }) {
   const section = CHOICE_QUESTION_SECTIONS[type];
-  const forName = FOR_CATEGORY_NAMES[type];
+  const forName = fakeOrRealCategoryName(type) ?? "";
+  const hasFake = Boolean(forName);
   const [tab, setTab] = useState<"quiz" | "fake">("quiz");
+  const [resetOpen, setResetOpen] = useState(false);
+  const [notice, setNotice] = useState("");
   const [questions, setQuestions] = useState<Question[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [total, setTotal] = useState(0);
@@ -36,8 +41,8 @@ export function ChoiceQuestionsPage({ type }: { type: ChoiceQuestionType }) {
   const requestId = useRef(0);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "fake") setTab("fake");
-  }, []);
+    if (hasFake && new URLSearchParams(window.location.search).get("tab") === "fake") setTab("fake");
+  }, [hasFake]);
 
   useEffect(() => {
     api<CategoryListResponse>("/api/v1/categories?page_size=50")
@@ -98,12 +103,13 @@ export function ChoiceQuestionsPage({ type }: { type: ChoiceQuestionType }) {
     return () => clearTimeout(timeout);
   }, [load]);
 
-  const tabs = (
+  const tabs = !hasFake ? null : (
     <div className="mt-4 flex flex-wrap gap-2">
       <button
         type="button"
         onClick={() => {
           setTab("quiz");
+          setNotice("");
           setPage(1);
           setQuestions([]);
           setTotal(0);
@@ -117,6 +123,7 @@ export function ChoiceQuestionsPage({ type }: { type: ChoiceQuestionType }) {
         type="button"
         onClick={() => {
           setTab("fake");
+          setNotice("");
           setPage(1);
           setQuestions([]);
           setTotal(0);
@@ -134,6 +141,11 @@ export function ChoiceQuestionsPage({ type }: { type: ChoiceQuestionType }) {
       {error ? (
         <p className="mb-4 rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
           {error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className="mb-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+          {notice}
         </p>
       ) : null}
       <QuestionsTable
@@ -160,17 +172,30 @@ export function ChoiceQuestionsPage({ type }: { type: ChoiceQuestionType }) {
         showCorrect={fake}
         headerExtra={tabs}
         toolbarExtra={
-          fake ? (
-            <FakeOrRealImport categoryName={forName} onSaved={() => load(true)} />
-          ) : (
-            <GeneralQuestionImport
-              type={type}
-              categoryName={section.name}
-              downloadName={`${type.replaceAll("_", "-")}-template.xlsx`}
-              heading={`Import ${section.heading.toLowerCase()}`}
-              onSaved={() => load(true)}
-            />
-          )
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setNotice("");
+                setResetOpen(true);
+              }}
+              className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full border border-purple px-5 text-sm font-medium text-purple"
+            >
+              <RotateCcw className="size-4" />
+              Reset
+            </button>
+            {fake ? (
+              <FakeOrRealImport categoryName={forName} onSaved={() => load(true)} />
+            ) : (
+              <GeneralQuestionImport
+                type={type}
+                categoryName={section.name}
+                downloadName={`${type.replaceAll("_", "-")}-template.xlsx`}
+                heading={`Import ${section.heading.toLowerCase()}`}
+                onSaved={() => load(true)}
+              />
+            )}
+          </>
         }
         onQueryChange={(value) => {
           setQuery(value);
@@ -200,6 +225,20 @@ export function ChoiceQuestionsPage({ type }: { type: ChoiceQuestionType }) {
           }
         }}
         togglingUsedId={togglingUsedId}
+      />
+      <ConfirmResetModal
+        open={resetOpen}
+        title={`Are you sure you want to reset ${fake ? forName : section.heading}?`}
+        description={`This would reset all the ${fake ? "Fake or Real" : "Daily quiz"} questions in ${section.heading} to Used=No.`}
+        onClose={() => setResetOpen(false)}
+        onConfirm={async () => {
+          const result = await api<{ reset: number }>("/api/v1/questions/reset-used", {
+            method: "POST",
+            body: JSON.stringify({ section: type, kind: fake ? "fake_or_real" : "quiz" }),
+          });
+          setNotice(`Reset ${result.reset} question${result.reset === 1 ? "" : "s"} to Used=No.`);
+          await load(true);
+        }}
       />
       <ConfirmDeleteModal
         open={Boolean(pendingDelete)}
