@@ -5,7 +5,7 @@ import { CatalogInputError, CatalogNotFoundError } from "@/server/catalog";
 import type { Question } from "@/lib/questions";
 import type { Player } from "@/lib/players";
 import { getPlayer, listActivePlayers, listAllPlayers } from "@/server/players";
-import { correctPlayerIndexes, formatOptionStat, playerStatValue } from "@/server/quiz-metrics";
+import { correctPlayerIndexes, FIXED_ANSWER_METRICS, formatOptionStat, playerStatValue } from "@/server/quiz-metrics";
 import { pickPlayerCategory, pickTournamentCategory, type FormatUses, type TournamentQuizAnswer } from "@/server/quiz-slots";
 import { listTournamentQuizAnswers, saveTournamentAnswerDates } from "@/server/tournaments";
 
@@ -253,7 +253,7 @@ export async function recheckDailyQuiz(id: string) {
         continue;
       }
       loaded.push(player);
-      const value = item.metric
+      const value = item.metric && !FIXED_ANSWER_METRICS.has(item.metric)
         ? formatOptionStat(item.metric, playerStatValue(player, item.format, item.country ?? "", item.metric)) || undefined
         : option.value;
       refreshed.push({
@@ -265,7 +265,7 @@ export async function recheckDailyQuiz(id: string) {
       });
     }
     const nextOptions = refreshed;
-    if (complete && item.metric) {
+    if (complete && item.metric && !FIXED_ANSWER_METRICS.has(item.metric)) {
       const correct = new Set(correctPlayerIndexes(loaded, item.format, item.country ?? "", item.metric, item.title));
       const unique = correct.size === 1;
       let playerIndex = 0;

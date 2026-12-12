@@ -7,6 +7,7 @@ import { useFormik } from "formik";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { ErrorText } from "@/components/form/error-text";
 import { StatusCard, TournamentQuestionFields } from "@/components/questions/tournament-question-fields";
+import { PlayerCountriesField } from "@/components/questions/player-countries-field";
 import { PlayerQuestionTitle } from "@/components/questions/player-question-title";
 import { api, ApiError } from "@/lib/api";
 import { choiceQuestionSection, isQuizTournamentCategory, tournamentQuestionCategories, type Category, type Question, type QuestionType } from "@/lib/questions";
@@ -91,7 +92,8 @@ export function QuestionForm({ question, categories, type = "player" }: Question
   }, [categories, isTournament, formik.values.category_id]);
 
   function fieldError(name: keyof QuestionFormValues) {
-    return formik.touched[name] ? formik.errors[name] : undefined;
+    const error = formik.touched[name] ? formik.errors[name] : undefined;
+    return typeof error === "string" ? error : undefined;
   }
 
   return (
@@ -260,6 +262,15 @@ export function QuestionForm({ question, categories, type = "player" }: Question
                 </>
               )}
             </div>
+
+            {isPlayer ? (
+              <div className="mt-8">
+                <PlayerCountriesField
+                  value={formik.values.player_countries}
+                  onChange={(value) => void formik.setFieldValue("player_countries", value)}
+                />
+              </div>
+            ) : null}
 
             <div className="mt-8">
               <p className={labelClass}>

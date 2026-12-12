@@ -226,6 +226,7 @@ export type Question = {
   last_used_on: string | null;
   used_formats?: string[];
   metric?: string;
+  player_countries?: string[];
   created_at: string;
   updated_at: string;
 };
@@ -249,4 +250,5 @@ export type QuestionPayload = {
   option_3?: string;
   option_4?: string;
   correct_option?: number;
+  player_countries?: string[];
 };

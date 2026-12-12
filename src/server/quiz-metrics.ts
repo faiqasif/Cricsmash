@@ -75,7 +75,17 @@ export const METRIC = {
   debutTeam: "debut_team",
   lastMatchTeam: "last_match_team",
   lastMatchYear: "last_match_year",
+  battingSrVsCountryT20: "batting_sr_vs_country_t20",
+  captained: "captained_international",
+  ageOldest: "age_oldest",
+  ageYoungest: "age_youngest",
+  debutAge: "debut_age",
+  debutAgainstTeam: "debut_against_team",
+  bowlerDismissedBatter: "bowler_dismissed_batter_most",
+  whoAmI: "who_am_i",
 } as const;
+
+export const FIXED_ANSWER_METRICS = new Set<string>([METRIC.whoAmI, METRIC.bowlerDismissedBatter, METRIC.debutAgainstTeam]);
 
 const KNOWN = new Set<string>(Object.values(METRIC));
 const FORMATS = ["odi", "t20", "test"] as const;
@@ -110,9 +120,19 @@ export function subjectDebutRelation(title: string) {
   return "same_year";
 }
 
+export function questionHasTeamToken(title: string) {
+  return title.includes("{team}");
+}
+
 export function inferPlayerMetric(title: string) {
-  if (questionHasPlayerNameToken(title)) return inferNamedPlayerStatMetric(title);
   const text = title.toLowerCase();
+  if (text.includes("who am i")) return METRIC.whoAmI;
+  if (title.includes("{batter_name}") && text.includes("dismiss")) return METRIC.bowlerDismissedBatter;
+  if (questionHasPlayerNameToken(title)) return inferNamedPlayerStatMetric(title);
+  if (text.includes("captain")) return METRIC.captained;
+  if (text.includes("oldest")) return METRIC.ageOldest;
+  if (text.includes("youngest")) return METRIC.ageYoungest;
+  if (text.includes("debut") && questionHasTeamToken(title)) return METRIC.debutAgainstTeam;
   const worldCup = inferWorldCupMetric(text);
   if (worldCup) return worldCup;
   const country = inferCountryStatMetric(title, text);
@@ -156,6 +176,7 @@ function inferNamedPlayerStatMetric(title: string) {
   const relation = subjectDebutRelation(title);
   if (relation === "after") return METRIC.debutMax;
   if (relation) return METRIC.debutMin;
+  if (text.includes("how old") && text.includes("debut")) return METRIC.debutAge;
   if (text.includes("debut") && text.includes("team")) return METRIC.debutTeam;
   if (text.includes("team") && (text.includes("last") || text.includes("final"))) return METRIC.lastMatchTeam;
   if (text.includes("year") && (text.includes("last") || text.includes("final"))) return METRIC.lastMatchYear;
@@ -170,6 +191,7 @@ function inferNamedPlayerStatMetric(title: string) {
   if (text.includes("wicket") && questionHasCountryToken(title)) return METRIC.wicketsHomeTest;
   if (text.includes("five-wicket") || text.includes("five wicket")) return METRIC.wicketHauls;
   if (text.includes("bowling strike")) return METRIC.bowlingStrikeRate;
+  if (text.includes("economy")) return METRIC.bowlingEconomy;
   if (text.includes("bowling average")) return METRIC.bowlingAverage;
   if (text.includes("batting strike") || (text.includes("strike rate") && !text.includes("bowling"))) return METRIC.battingSrMax;
   if (text.includes("batting average")) return METRIC.battingAvgMax;
@@ -232,6 +254,7 @@ function inferCountryStatMetric(title: string, text: string) {
   if (hundreds) return METRIC.hundredsInCountryTest;
   if (wickets && versus) return METRIC.wicketsVsCountry;
   if (wickets) return METRIC.wicketsInCountry;
+  if (text.includes("strike rate") && versus) return METRIC.battingSrVsCountryT20;
   if (text.includes("average") && versus && odi) return METRIC.battingAvgVsCountryOdi;
   if (text.includes("average") && versus) return METRIC.battingAvgVsCountryTest;
   return METRIC.battingAvgInCountry;
@@ -247,7 +270,7 @@ export function resolvePlayerMetric(title: string, stored = "") {
 
 export function formatNamedInTitle(title: string) {
   const text = title.toLowerCase();
-  if (text.includes("t20 international")) return "t20";
+  if (text.includes("t20 international") || /\bt20is?\b/.test(text)) return "t20";
   if (text.includes("odis") || text.includes("odi cricket")) return "odi";
   if (text.includes("test")) return "test";
   return "";
@@ -271,6 +294,8 @@ export function slotFormats(title: string, metric: string) {
     return ["test"];
   }
   if (metric === METRIC.battingAvgVsCountryOdi || metric === METRIC.hundredsVsCountryOdi) return ["odi"];
+  if (metric === METRIC.battingSrVsCountryT20) return ["t20"];
+  if (metric === METRIC.whoAmI) return [""];
   if (questionHasFormatToken(title)) return ["odi", "t20", "test"];
   const named = formatNamedInTitle(title);
   if (named) return [named];
@@ -294,6 +319,7 @@ function metricIsBowling(metric: string) {
     METRIC.t20WcWickets,
     METRIC.t20WcBowlingSr,
     METRIC.mostDismissedBatter,
+    METRIC.bowlerDismissedBatter,
   ].some((value) => value === metric);
 }
 
@@ -322,6 +348,12 @@ export function metricRoleOk(role: string, metric: string) {
       METRIC.lastMatchYear,
       METRIC.odiWcPlayerOfMatch,
       METRIC.t20WcPlayerOfMatch,
+      METRIC.captained,
+      METRIC.ageOldest,
+      METRIC.ageYoungest,
+      METRIC.debutAge,
+      METRIC.debutAgainstTeam,
+      METRIC.whoAmI,
     ].some((value) => value === metric)
   ) {
     return true;
@@ -365,6 +397,20 @@ export function playerDebutYear(player: Player, format: string) {
 
 function playerLastMatchYear(player: Player, format: string) {
   return asFloat(formatStats(player, format)?.last_match_year);
+}
+
+export function playerBirthYear(player: Player) {
+  const year = Number(player.date_of_birth?.slice(0, 4));
+  return Number.isInteger(year) && year > 1800 ? year : null;
+}
+
+function playerBirthValue(player: Player) {
+  const raw = player.date_of_birth?.slice(0, 10) ?? "";
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? Date.parse(`${raw}T00:00:00Z`) : Number.NaN;
+  if (!Number.isFinite(parsed)) return null;
+  const year = Number(raw.slice(0, 4));
+  const start = Date.UTC(year, 0, 1);
+  return year + (parsed - start) / (366 * 24 * 60 * 60 * 1000);
 }
 
 export function playerEraYear(player: Player, format: string) {
@@ -480,6 +526,26 @@ export function playerStatValue(player: Player, format: string, country: string,
         player.hundreds_vs_south_africa_odi,
         player.hundreds_vs_pakistan_odi,
       );
+    case METRIC.battingSrVsCountryT20:
+      return countryNumber(
+        country,
+        player.batting_sr_vs_india_t20,
+        player.batting_sr_vs_australia_t20,
+        player.batting_sr_vs_england_t20,
+        player.batting_sr_vs_south_africa_t20,
+        player.batting_sr_vs_pakistan_t20,
+      );
+    case METRIC.captained:
+      return player.captained_international == null ? null : player.captained_international ? 1 : 0;
+    case METRIC.ageOldest:
+    case METRIC.ageYoungest:
+      return playerBirthValue(player);
+    case METRIC.debutAge: {
+      const debut = playerDebutYear(player, format);
+      const born = playerBirthYear(player);
+      if (debut == null || born == null || debut - born < 14 || debut - born > 45) return null;
+      return debut - born;
+    }
     case METRIC.ballsPlayedTest:
       return asFloat(player.balls_played_test);
     case METRIC.wicketsHomeTest:
@@ -649,7 +715,7 @@ export function formatPlayerStatAnswer(metric: string, value: number) {
 
 function betterStat(metric: string, candidate: number, current: number) {
   if (
-    [METRIC.battingAvgMin, METRIC.bowlingAverage, METRIC.bowlingStrikeRate, METRIC.bowlingEconomy, METRIC.debutMin, METRIC.odiWcBowlingSr, METRIC.t20WcBowlingSr].some(
+    [METRIC.battingAvgMin, METRIC.bowlingAverage, METRIC.bowlingStrikeRate, METRIC.bowlingEconomy, METRIC.debutMin, METRIC.odiWcBowlingSr, METRIC.t20WcBowlingSr, METRIC.ageOldest].some(
       (value) => value === metric,
     )
   ) {
@@ -786,9 +852,49 @@ export function formatOptionStat(metric: string, value: number | null) {
       return `${rounded} hauls`;
     case METRIC.bowlingEconomy:
       return value.toFixed(2);
+    case METRIC.captained:
+      return value > 0 ? "Captained" : "Did not captain";
+    case METRIC.ageOldest:
+    case METRIC.ageYoungest:
+      return `Born ${Math.floor(value)}`;
+    case METRIC.debutAge:
+      return `${rounded} years`;
     default:
       return value === rounded ? String(rounded) : value.toFixed(2);
   }
+}
+
+const CLUE_FORMAT_ALIASES: Record<string, string> = {
+  centuries: "hundreds",
+  strike_rate: "batting_strike_rate",
+  average: "batting_average",
+  player_of_the_match: "man_of_the_match",
+  economy: "bowling_economy",
+};
+
+function clueText(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return formatQuizNumber(value);
+  if (typeof value === "string" && value.trim()) return value.trim();
+  return null;
+}
+
+export function playerClueValue(player: Player, key: string): string | null {
+  if (key === "birth_year") {
+    const year = playerBirthYear(player);
+    return year == null ? null : String(year);
+  }
+  const record = player as unknown as Record<string, unknown>;
+  if (key in record) return clueText(record[key]);
+  const match = key.match(/^(odi|test|t20)_(.+)$/);
+  if (!match) return null;
+  const stats = formatStats(player, match[1]);
+  const field = CLUE_FORMAT_ALIASES[match[2]] ?? match[2];
+  if (!stats || !(field in stats)) return null;
+  if (field === "bowling_economy") {
+    const economy = asFloat(stats.bowling_economy) ?? derivedBowlingEconomy(stats);
+    return economy == null ? null : economy.toFixed(2);
+  }
+  return clueText((stats as unknown as Record<string, unknown>)[field]);
 }
 
 export function formatQuizNumber(number: number) {

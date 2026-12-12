@@ -40,7 +40,8 @@ export function TournamentQuestionCreateSection({
   });
 
   function fieldError(name: keyof QuestionFormValues) {
-    return formik.touched[name] ? formik.errors[name] : undefined;
+    const error = formik.touched[name] ? formik.errors[name] : undefined;
+    return typeof error === "string" ? error : undefined;
   }
 
   async function submitQuestion(event: MouseEvent<HTMLButtonElement>) {

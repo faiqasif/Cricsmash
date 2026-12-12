@@ -74,6 +74,15 @@ export function PlayerQuestionTitle({
           <span className="font-medium text-white">{YEAR_NAME_TOKEN}</span> for a debut year
           the generator fills (for example “debut in {YEAR_NAME_TOKEN}”).
         </p>
+        <p className="mb-3 text-sm text-zinc-500">
+          Use <span className="font-medium text-white">{"{team}"}</span> for a debut opponent and{" "}
+          <span className="font-medium text-white">{"{batter_name}"}</span> for “which bowler dismissed this batter
+          most”. “Who am I?” questions fill player stats such as{" "}
+          <span className="font-medium text-white">{"{odi_runs}"}</span>,{" "}
+          <span className="font-medium text-white">{"{test_wickets}"}</span>, or{" "}
+          <span className="font-medium text-white">{"{ct_batting_average}"}</span>, and{" "}
+          <span className="font-medium text-white">[Country]</span> picks an opponent.
+        </p>
         <textarea
           name="title"
           rows={4}

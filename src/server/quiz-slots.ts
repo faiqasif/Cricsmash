@@ -87,6 +87,12 @@ function answerOptions(answer: TournamentQuizAnswer): DailyQuizPlayer[] | null {
   }));
 }
 
+export function templatePlayers(question: Question, players: Player[]) {
+  const countries = new Set((question.player_countries ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean));
+  if (countries.size === 0) return players;
+  return players.filter((player) => countries.has(player.country.trim().toLowerCase()));
+}
+
 function uniqueSlots(slots: QuizSlot[]) {
   const shuffled = shuffle(slots);
   const seen = new Set<string>();
@@ -131,9 +137,10 @@ function appendFromSlots(
       generalLastUsed.set(slot.question.id, today);
       continue;
     }
+    const pool = templatePlayers(slot.question, players);
     let built = null;
     for (let attempt = 0; attempt < 8 && !built; attempt += 1) {
-      built = buildStatQuestion(slot.question.title, slot.question.metric ?? "", players, usedSubjects, slot.format);
+      built = buildStatQuestion(slot.question.title, slot.question.metric ?? "", pool, usedSubjects, slot.format);
     }
     if (!built) continue;
     items.push({

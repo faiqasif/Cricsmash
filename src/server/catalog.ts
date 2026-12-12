@@ -62,6 +62,7 @@ type StoredQuestion = {
   last_used_on: string | null;
   used_formats: string[];
   metric: string;
+  player_countries: string[];
   created_at: string;
   updated_at: string;
 };
@@ -239,9 +240,26 @@ function readQuestion(id: string, data: Record<string, unknown>): Question {
     last_used_on: lastUsedOn,
     used_formats: usedFormats,
     metric: typeof data.metric === "string" ? data.metric : "",
+    player_countries: readFormats(data.player_countries) ?? [],
     created_at: typeof data.created_at === "string" ? data.created_at : "",
     updated_at: typeof data.updated_at === "string" ? data.updated_at : "",
   };
+}
+
+function readPlayerCountries(value: unknown, type: string) {
+  if (type !== "player" || value == null) return [];
+  if (!Array.isArray(value)) throw new CatalogInputError("Player countries must be a list");
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") throw new CatalogInputError("Player countries must be text");
+    const name = item.trim();
+    if (!name || name.length > 60 || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(name);
+  }
+  if (out.length > 30) throw new CatalogInputError("Choose up to 30 player countries");
+  return out;
 }
 
 export async function allQuestions() {
@@ -297,6 +315,7 @@ export async function listQuestions(input: {
       "option_3",
       "option_4",
       "correct_option",
+      "player_countries",
     ],
   });
   const filtered = docs
@@ -406,6 +425,7 @@ async function buildQuestion(value: unknown, existing?: Question): Promise<Store
     last_used_on: existing?.last_used_on ?? null,
     used_formats: existing?.used_formats ?? [],
     metric: existing?.metric ?? "",
+    player_countries: readPlayerCountries(body.player_countries, type),
     created_at: existing?.created_at || now,
     updated_at: now,
   };
@@ -607,6 +627,7 @@ function questionToStored(question: Question): StoredQuestion {
     last_used_on: question.last_used_on,
     used_formats: question.used_formats ?? [],
     metric: question.metric ?? "",
+    player_countries: question.player_countries ?? [],
     created_at: question.created_at,
     updated_at: question.updated_at,
   };

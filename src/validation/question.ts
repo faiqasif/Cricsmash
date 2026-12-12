@@ -10,6 +10,7 @@ export type QuestionFormValues = {
   option_3: string;
   option_4: string;
   correct_option: string;
+  player_countries: string[];
 };
 
 const optionSchema = Yup.string()
@@ -27,6 +28,7 @@ export function questionInitialValues(question?: Question): QuestionFormValues {
     option_3: question?.option_3 ?? "",
     option_4: question?.option_4 ?? "",
     correct_option: question?.correct_option != null ? String(question.correct_option) : "",
+    player_countries: question?.player_countries ?? [],
   };
 }
 
@@ -86,5 +88,6 @@ export function questionPayloadFromValues(
     payload.option_4 = values.option_4.trim();
     payload.correct_option = Number.parseInt(values.correct_option, 10);
   }
+  if (type === "player") payload.player_countries = values.player_countries;
   return payload;
 }

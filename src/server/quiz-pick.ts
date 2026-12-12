@@ -9,6 +9,7 @@ import {
   metricIsTextStat,
   metricRoleOk,
   playerDebutYear,
+  playerClueValue,
   playerEraYear,
   playerStatText,
   playerStatValue,
@@ -40,6 +41,8 @@ const INTERNATIONAL_TEAMS = [
 
 const COUNTRY_OPTIONS = ["India", "Australia", "England", "South Africa"];
 const OPPONENT_OPTIONS = ["Pakistan", ...COUNTRY_OPTIONS];
+const BATTER_ROLES = ["batsman", "wicketkeeper", "all-rounder"];
+const BOWLER_ROLES = ["bowler", "all-rounder"];
 
 export type BuiltQuizQuestion = {
   title: string;
@@ -99,6 +102,11 @@ function metricNeedsPositiveValue(metric: string) {
     METRIC.highestScore,
     METRIC.wicketHauls,
     METRIC.runs,
+    METRIC.hundredsInCountryTest,
+    METRIC.hundredsVsCountryTest,
+    METRIC.hundredsVsCountryOdi,
+    METRIC.wicketsInCountry,
+    METRIC.wicketsVsCountry,
   ].some((value) => value === metric);
 }
 
@@ -106,8 +114,25 @@ function distinctCountries(items: { player: Player }[]) {
   return new Set(items.map((item) => item.player.country)).size;
 }
 
+function enoughCountries(options: Player[], pool: Player[]) {
+  const available = new Set(pool.map((player) => player.country)).size;
+  return new Set(options.map((player) => player.country)).size >= Math.min(4, available);
+}
+
+function titleRoles(title: string) {
+  const text = title.toLowerCase();
+  if (/\bbowlers?\b/.test(text)) return BOWLER_ROLES;
+  if (/\bbatters?\b|\bbatsmen\b/.test(text)) return BATTER_ROLES;
+  return null;
+}
+
+function roleIn(player: Player, roles: string[] | null) {
+  return !roles || roles.includes(player.role.trim().toLowerCase());
+}
+
 function statSpanLimit(metric: string, minValue: number) {
   if (metric === METRIC.debutMin || metric === METRIC.debutMax) return 8;
+  if (metric === METRIC.ageOldest || metric === METRIC.ageYoungest) return 6;
   if (
     [
       METRIC.battingAvgMax,
@@ -275,10 +300,10 @@ function findHardQuartet(pool: Candidate[], format: string, country: string, met
   return chosen.items?.map((item) => item.player) ?? null;
 }
 
-function pickFourPlayers(players: Player[], format: string, country: string, metric: string) {
+function pickFourPlayers(players: Player[], format: string, country: string, metric: string, roles: string[] | null = null) {
   const pool: Candidate[] = [];
   for (const player of players) {
-    if (!metricRoleOk(player.role, metric)) continue;
+    if (!metricRoleOk(player.role, metric) || !roleIn(player, roles)) continue;
     const value = playerStatValue(player, format, country, metric);
     if (value == null || (metricNeedsPositiveValue(metric) && value <= 0)) continue;
     const debut = playerEraYear(player, format);
@@ -310,17 +335,19 @@ function pickCountryAndPlayers(title: string, players: Player[], format: string,
   if (year != null) {
     return { country: "", players: pickExactDebutYear(players, format, year) };
   }
-  if (!questionHasCountryToken(title)) return { country: "", players: pickFourPlayers(players, format, "", metric) };
+  const roles = titleRoles(title);
+  if (!questionHasCountryToken(title)) return { country: "", players: pickFourPlayers(players, format, "", metric, roles) };
   const countries = [
     METRIC.battingAvgVsCountryTest,
     METRIC.battingAvgVsCountryOdi,
     METRIC.hundredsVsCountryTest,
     METRIC.hundredsVsCountryOdi,
+    METRIC.battingSrVsCountryT20,
   ].some((value) => value === metric)
     ? OPPONENT_OPTIONS
     : COUNTRY_OPTIONS;
   for (const country of shuffle(countries)) {
-    const picked = pickFourPlayers(players, format, country, metric);
+    const picked = pickFourPlayers(players, format, country, metric, roles);
     if (picked) return { country, players: picked };
   }
   return { country: "", players: null };
@@ -373,7 +400,7 @@ function pickExactDebutYear(players: Player[], format: string, year: number) {
   const wrong = correct?.[0] ? pickNearDebutYear(others, format, year, 3, new Set([correct[0].country])) : null;
   if (!correct?.[0] || !wrong) return null;
   const options = [correct[0], wrong[0], wrong[1], wrong[2]].filter((player): player is Player => Boolean(player));
-  if (new Set(options.map((player) => player.country)).size < 4) return null;
+  if (!enoughCountries(options, players)) return null;
   return shuffle(options);
 }
 
@@ -419,7 +446,7 @@ function pickClosestAverageBelow(players: Player[], format: string) {
       }
       return null;
     };
-    const picked = tryWindow(true, 12) ?? tryWindow(true, 16) ?? tryWindow(true, 24);
+    const picked = tryWindow(true, 12) ?? tryWindow(true, 16) ?? tryWindow(true, 24) ?? tryWindow(false, 24);
     if (picked) return { target, players: picked };
   }
   return null;
@@ -441,7 +468,7 @@ function pickDebutRelation(players: Player[], subject: Player, format: string, r
   const wrong = correct?.[0] ? pickNearDebutYear(others, format, year, 3, new Set([correct[0].country])) : null;
   if (!correct?.[0] || !wrong) return null;
   const options = [correct[0], wrong[0], wrong[1], wrong[2]].filter((player): player is Player => Boolean(player));
-  if (new Set(options.map((player) => player.country)).size < 4) return null;
+  if (!enoughCountries(options, players)) return null;
   return shuffle(options);
 }
 
@@ -516,10 +543,13 @@ function integerStat(metric: string) {
     METRIC.debutMin,
     METRIC.debutMax,
     METRIC.lastMatchYear,
+    METRIC.debutAge,
   ].some((value) => value === metric);
 }
 
 function numericDeltas(metric: string, correct: number) {
+  if (metric === METRIC.debutAge) return [1, 2, 3, 4, -1, -2, -3];
+  if (metric === METRIC.bowlingEconomy) return [0.25, 0.4, 0.6, 0.85, -0.25, -0.4, -0.55, -0.75];
   if ([METRIC.hundreds, METRIC.wicketHauls, METRIC.tournamentsWon, METRIC.battingPosition].some((value) => value === metric)) {
     return [1, 2, 3, 4, 5, -1, -2, -3];
   }
@@ -607,7 +637,7 @@ function namedStatItem(title: string, format: string, metric: string, player: Pl
     labels = shuffle([answer, distractors[0], distractors[1], distractors[2]]);
     correctAt = labels.indexOf(answer) + 1;
   } else {
-    let value = playerStatValue(player, format, country, metric);
+    const value = playerStatValue(player, format, country, metric);
     if (!usableStat(metric, value) || value == null) return null;
     if (yearMetric(metric) && value > new Date().getUTCFullYear()) return null;
     const answer = formatPlayerStatAnswer(metric, value);
@@ -626,12 +656,162 @@ function namedStatItem(title: string, format: string, metric: string, player: Pl
   };
 }
 
+function nameChoices(options: Player[], correctId: string, values?: Map<string, string>): DailyQuizPlayer[] {
+  return options.map((player, index) => ({
+    player_id: player.id,
+    name: player.name,
+    country: player.country,
+    photo_url: player.photo_url,
+    value: values?.get(player.id) || undefined,
+    correct: player.id === correctId,
+    option: index + 1,
+  }));
+}
+
+function nearEraOthers(candidates: Player[], year: number, blockedCountry: string) {
+  const items = candidates.flatMap((player) => {
+    const debut = playerDebutYear(player, "");
+    return debut == null ? [] : [{ player, dist: Math.abs(debut - year) }];
+  });
+  for (const limit of [4, 6, 8, 12, 16]) {
+    const picked: Player[] = [];
+    const countries = new Set([blockedCountry]);
+    for (const item of shuffle(items.filter((row) => row.dist <= limit))) {
+      if (countries.has(item.player.country)) continue;
+      picked.push(item.player);
+      countries.add(item.player.country);
+      if (picked.length === 3) return picked;
+    }
+  }
+  return pickNearDebutYear(candidates, "", year, 3, new Set([blockedCountry]));
+}
+
+const CLUE_COUNTRIES = ["Pakistan", "India", "Australia", "England", "South Africa"];
+
+function clueTokens(title: string) {
+  return [...title.matchAll(/\{([^{}]+)\}/g)].map((match) => match[1] ?? "");
+}
+
+function fillClues(title: string, player: Player, country: string) {
+  const slug = country.toLowerCase().replace(/\s+/g, "_");
+  let out = title;
+  for (const token of clueTokens(title)) {
+    if (token === "team") {
+      if (!country) return null;
+      out = out.split("{team}").join(country);
+      continue;
+    }
+    const key = token.toLowerCase().replace("[country]", slug).replace("_vs_team_", `_vs_${slug}_`);
+    const value = playerClueValue(player, key);
+    if (value == null) return null;
+    out = out.split(`{${token}}`).join(value);
+  }
+  if (country) out = out.replace(/\[country\]/gi, country);
+  return /[{}[\]]/.test(out) ? null : out;
+}
+
+function buildWhoAmI(title: string, players: Player[], usedSubjects: Set<string>): BuiltQuizQuestion | null {
+  const roles = /wicket|bowling/i.test(title) ? BOWLER_ROLES : BATTER_ROLES;
+  const pool = players.filter((player) => roleIn(player, roles));
+  const needsCountry = /\[country\]/i.test(title) || title.includes("{team}") || title.includes("_vs_team_");
+  for (const preferUnused of [true, false]) {
+    for (const subject of shuffle(pool)) {
+      if (preferUnused && usedSubjects.has(subject.id)) continue;
+      const home = subject.country.trim().toLowerCase();
+      const countries = needsCountry ? shuffle(CLUE_COUNTRIES.filter((name) => name.toLowerCase() !== home)) : [""];
+      for (const country of countries) {
+        const filled = fillClues(title, subject, country);
+        if (!filled) continue;
+        const name = subject.name.trim().toLowerCase();
+        const others = pool.filter((player) => player.id !== subject.id && player.name.trim().toLowerCase() !== name);
+        const wrong = nearEraOthers(others, playerEraYear(subject, "") ?? 2005, subject.country);
+        if (!wrong) return null;
+        usedSubjects.add(subject.id);
+        return { title: filled, format: "", metric: METRIC.whoAmI, country, options: nameChoices(shuffle([subject, ...wrong]), subject.id) };
+      }
+    }
+  }
+  return null;
+}
+
+function buildBowlerDismissedBatter(title: string, players: Player[], usedSubjects: Set<string>): BuiltQuizQuestion | null {
+  const bowlers = players.filter((player) => roleIn(player, BOWLER_ROLES));
+  const byName = new Map(bowlers.map((player) => [player.name.trim().toLowerCase(), player]));
+  for (const preferUnused of [true, false]) {
+    for (const batter of shuffle(players)) {
+      if (!roleIn(batter, BATTER_ROLES) || (preferUnused && usedSubjects.has(batter.id))) continue;
+      const nemesis = byName.get(batter.most_dismissals_against_bowler.trim().toLowerCase());
+      if (!nemesis || nemesis.id === batter.id || nemesis.country === batter.country) continue;
+      const others = bowlers.filter((player) => player.id !== nemesis.id && player.id !== batter.id && player.country !== batter.country);
+      const wrong = nearEraOthers(others, playerEraYear(nemesis, "") ?? playerEraYear(batter, "") ?? 2005, nemesis.country);
+      if (!wrong) continue;
+      usedSubjects.add(batter.id);
+      const count = batter.most_dismissals_against_bowler_count;
+      const values = count ? new Map([[nemesis.id, `${count} dismissals`]]) : undefined;
+      return {
+        title: title.split("{batter_name}").join(batter.name),
+        format: "",
+        metric: METRIC.bowlerDismissedBatter,
+        country: "",
+        options: nameChoices(shuffle([nemesis, ...wrong]), nemesis.id, values),
+      };
+    }
+  }
+  return null;
+}
+
+function buildDebutAgainstTeam(title: string, players: Player[], formats: string[]): BuiltQuizQuestion | null {
+  for (const format of formats) {
+    const rows = players.flatMap((player) => {
+      const team = playerStatText(player, format, METRIC.debutTeam);
+      return team ? [{ player, team }] : [];
+    });
+    for (const team of shuffle([...new Set(rows.map((row) => row.team))])) {
+      const key = team.toLowerCase();
+      const matches = rows.filter((row) => row.team.toLowerCase() === key).map((row) => row.player);
+      const correct = shuffle(matches)[0];
+      if (!correct) continue;
+      const others = rows
+        .filter((row) => row.team.toLowerCase() !== key && row.player.country.toLowerCase() !== key)
+        .map((row) => row.player);
+      const wrong = pickNearDebutYear(others, format, playerDebutYear(correct, format) ?? 2005, 3, new Set([correct.country]));
+      if (!wrong) continue;
+      const options = shuffle([correct, ...wrong]);
+      const values = new Map(options.map((player) => [player.id, `Debut vs ${playerStatText(player, format, METRIC.debutTeam)}`]));
+      return {
+        title: fillPlayerQuestionTitle(title, { format }).split("{team}").join(team),
+        format,
+        metric: METRIC.debutAgainstTeam,
+        country: team,
+        options: nameChoices(options, correct.id, values),
+      };
+    }
+  }
+  return null;
+}
+
+function buildCaptained(title: string, players: Player[]): BuiltQuizQuestion | null {
+  const others = players.filter((player) => player.captained_international === false);
+  const captains = shuffle(players.filter((player) => player.captained_international === true)).slice(0, 40);
+  for (const captain of captains) {
+    const wrong = nearEraOthers(others, playerEraYear(captain, "") ?? 2005, captain.country);
+    if (!wrong) continue;
+    const options = shuffle([captain, ...wrong]);
+    return { title, format: "", metric: METRIC.captained, country: "", options: playerChoices(options, "", "", METRIC.captained, title) };
+  }
+  return null;
+}
+
 export function buildStatQuestion(title: string, storedMetric: string, players: Player[], usedSubjects: Set<string>, lockedFormat?: string): BuiltQuizQuestion | null {
   const metric = resolvePlayerMetric(title, storedMetric);
   if (!metric) return null;
   const available = slotFormats(title, metric);
   const formats = lockedFormat == null ? shuffle(available) : available.includes(lockedFormat) ? [lockedFormat] : [];
   if (!formats.length) return null;
+  if (metric === METRIC.whoAmI) return buildWhoAmI(title, players, usedSubjects);
+  if (metric === METRIC.bowlerDismissedBatter) return buildBowlerDismissedBatter(title, players, usedSubjects);
+  if (metric === METRIC.debutAgainstTeam) return buildDebutAgainstTeam(title, players, formats);
+  if (metric === METRIC.captained) return buildCaptained(title, players);
   const relation = subjectDebutRelation(title);
   if (relation) {
     for (const format of formats) {
