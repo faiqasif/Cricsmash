@@ -77,7 +77,8 @@ export function PlayerQuestionTitle({
         <p className="mb-3 text-sm text-zinc-500">
           Use <span className="font-medium text-white">{"{team}"}</span> for a debut opponent and{" "}
           <span className="font-medium text-white">{"{batter_name}"}</span> for “which bowler dismissed this batter
-          most”. “Who am I?” questions fill player stats such as{" "}
+          most”. <span className="font-medium text-white">{"{tournament}"}</span> uses the ODI World Cup, T20 World
+          Cup, or Champions Trophy. “Who am I?” questions fill player stats such as{" "}
           <span className="font-medium text-white">{"{odi_runs}"}</span>,{" "}
           <span className="font-medium text-white">{"{test_wickets}"}</span>, or{" "}
           <span className="font-medium text-white">{"{ct_batting_average}"}</span>, and{" "}

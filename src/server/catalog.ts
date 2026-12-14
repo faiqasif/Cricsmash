@@ -114,6 +114,25 @@ export async function listCategories(input: { q: string; page: number; pageSize:
   };
 }
 
+const QUIZ_TYPES = new Set(["player", "general", "tournament"]);
+
+export async function quizCategories() {
+  const [categories, docs] = await Promise.all([
+    allCategories(),
+    queryDocuments(QUESTIONS, {
+      where: [{ field: "status", value: "active" }],
+      select: ["type", "category_id"],
+    }),
+  ]);
+  const withTemplates = new Set(
+    docs
+      .filter((item) => QUIZ_TYPES.has(item.data.type as string))
+      .map((item) => item.data.category_id)
+      .filter((id): id is string => typeof id === "string"),
+  );
+  return categories.filter((item) => item.status === "active" && withTemplates.has(item.id));
+}
+
 export async function getCategory(id: string) {
   const snap = await getDocument(CATEGORIES, id);
   if (!snap) throw new CatalogNotFoundError("Category not found.");

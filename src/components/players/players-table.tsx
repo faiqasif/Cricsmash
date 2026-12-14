@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronDown, Menu, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Eye, Menu, Plus, Search, Trash2 } from "lucide-react";
 import { HeaderActions } from "@/components/layout/header-actions";
 import { useOpenMenu } from "@/components/layout/admin-shell";
 import { TablePagination } from "@/components/ui/table-pagination";
@@ -38,6 +38,7 @@ type PlayersTableProps = {
   onCountryChange: (value: string) => void;
   onPageChange: (page: number) => void;
   onDelete: (player: PlayerListItem) => void;
+  onView: (player: PlayerListItem) => void;
   importActions?: ReactNode;
 };
 
@@ -56,6 +57,7 @@ export function PlayersTable({
   onCountryChange,
   onPageChange,
   onDelete,
+  onView,
   importActions,
 }: PlayersTableProps) {
   const empty = !loading && players.length === 0;
@@ -159,7 +161,11 @@ export function PlayersTable({
               </tr>
             ) : (
               players.map((player, index) => (
-                <tr key={player.id} className="border-b border-border last:border-0">
+                <tr
+                  key={player.id}
+                  onClick={() => onView(player)}
+                  className="cursor-pointer border-b border-border transition last:border-0 hover:bg-white/[0.03]"
+                >
                   <td className="px-5 py-4 text-sm text-zinc-400">
                     {padIndex((page - 1) * pageSize + index + 1)}
                   </td>
@@ -208,7 +214,21 @@ export function PlayersTable({
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
-                        onClick={() => onDelete(player)}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onView(player);
+                        }}
+                        className="text-zinc-400 transition hover:text-white"
+                        aria-label={`View ${player.name}`}
+                      >
+                        <Eye className="size-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onDelete(player);
+                        }}
                         className="text-red-400 transition hover:text-red-300"
                         aria-label={`Delete ${player.name}`}
                       >

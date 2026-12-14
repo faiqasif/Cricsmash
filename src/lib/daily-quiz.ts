@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { Category } from "@/lib/questions";
 
 export type DailyQuizStatus = "pending" | "active" | "past";
 
@@ -89,6 +90,11 @@ export function recheckDailyQuiz(id: string) {
   return api<{ quiz: DailyQuiz; updated_players: number; missing_players: string[] }>(`/api/v1/daily-quiz/${id}/recheck`, {
     method: "POST",
   });
+}
+
+export async function fetchQuizCategories() {
+  const data = await api<{ items: Category[] }>("/api/v1/daily-quiz/categories");
+  return data.items;
 }
 
 export function generateDailyQuiz(input: {

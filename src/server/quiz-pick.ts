@@ -41,8 +41,19 @@ const INTERNATIONAL_TEAMS = [
 
 const COUNTRY_OPTIONS = ["India", "Australia", "England", "South Africa"];
 const OPPONENT_OPTIONS = ["Pakistan", ...COUNTRY_OPTIONS];
+const NAMED_OPPONENTS = ["Pakistan", "India"];
 const BATTER_ROLES = ["batsman", "wicketkeeper", "all-rounder"];
 const BOWLER_ROLES = ["bowler", "all-rounder"];
+const VERSUS_METRICS: string[] = [
+  METRIC.battingAvgVsCountryTest,
+  METRIC.battingAvgVsCountryOdi,
+  METRIC.battingAvgVsCountry,
+  METRIC.hundredsVsCountryTest,
+  METRIC.hundredsVsCountryOdi,
+  METRIC.hundredsVsCountry,
+  METRIC.battingSrVsCountryT20,
+];
+const IN_COUNTRY_METRICS: string[] = [METRIC.battingAvgInCountry, METRIC.hundredsInCountryTest, METRIC.wicketsInCountry];
 
 export type BuiltQuizQuestion = {
   title: string;
@@ -107,6 +118,12 @@ function metricNeedsPositiveValue(metric: string) {
     METRIC.hundredsVsCountryOdi,
     METRIC.wicketsInCountry,
     METRIC.wicketsVsCountry,
+    METRIC.hundredsVsCountry,
+    METRIC.tournamentHundreds,
+    METRIC.tournamentFifties,
+    METRIC.tournamentHighestScore,
+    METRIC.tournamentPlayerOfMatch,
+    METRIC.tournamentWickets,
   ].some((value) => value === metric);
 }
 
@@ -130,6 +147,12 @@ function roleIn(player: Player, roles: string[] | null) {
   return !roles || roles.includes(player.role.trim().toLowerCase());
 }
 
+export function categoryRoles(categoryName: string) {
+  if (/\bbowlers\b/i.test(categoryName)) return BOWLER_ROLES;
+  if (/\bbatters\b/i.test(categoryName)) return BATTER_ROLES;
+  return null;
+}
+
 function statSpanLimit(metric: string, minValue: number) {
   if (metric === METRIC.debutMin || metric === METRIC.debutMax) return 8;
   if (metric === METRIC.ageOldest || metric === METRIC.ageYoungest) return 6;
@@ -149,6 +172,8 @@ function statSpanLimit(metric: string, minValue: number) {
       METRIC.t20WcBattingAverage,
       METRIC.t20WcFinalBattingAverage,
       METRIC.t20WcSemiBattingAverage,
+      METRIC.battingAvgVsCountry,
+      METRIC.tournamentBattingAverage,
     ].some((value) => value === metric)
   ) {
     return 6;
@@ -165,6 +190,8 @@ function statSpanLimit(metric: string, minValue: number) {
       METRIC.t20WcSemiStrikeRate,
       METRIC.odiWcBowlingSr,
       METRIC.t20WcBowlingSr,
+      METRIC.battingSrVsCountryT20,
+      METRIC.tournamentStrikeRate,
     ].some((value) => value === metric)
   ) {
     return 10;
@@ -213,6 +240,9 @@ function quartetEase(items: Candidate[], format: string, country: string, metric
       METRIC.battingAvgInCountry,
       METRIC.battingAvgVsCountryTest,
       METRIC.battingAvgVsCountryOdi,
+      METRIC.battingAvgVsCountry,
+      METRIC.tournamentBattingAverage,
+      METRIC.tournamentStrikeRate,
     ].some((value) => value === metric)
   ) {
     eraWeight = 0.5;
@@ -337,15 +367,7 @@ function pickCountryAndPlayers(title: string, players: Player[], format: string,
   }
   const roles = titleRoles(title);
   if (!questionHasCountryToken(title)) return { country: "", players: pickFourPlayers(players, format, "", metric, roles) };
-  const countries = [
-    METRIC.battingAvgVsCountryTest,
-    METRIC.battingAvgVsCountryOdi,
-    METRIC.hundredsVsCountryTest,
-    METRIC.hundredsVsCountryOdi,
-    METRIC.battingSrVsCountryT20,
-  ].some((value) => value === metric)
-    ? OPPONENT_OPTIONS
-    : COUNTRY_OPTIONS;
+  const countries = VERSUS_METRICS.some((value) => value === metric) ? OPPONENT_OPTIONS : COUNTRY_OPTIONS;
   for (const country of shuffle(countries)) {
     const picked = pickFourPlayers(players, format, country, metric, roles);
     if (picked) return { country, players: picked };
@@ -544,29 +566,51 @@ function integerStat(metric: string) {
     METRIC.debutMax,
     METRIC.lastMatchYear,
     METRIC.debutAge,
+    ...COUNTED_HUNDREDS,
+    METRIC.tournamentHighestScore,
+    METRIC.tournamentWickets,
   ].some((value) => value === metric);
 }
+
+const COUNTED_HUNDREDS: string[] = [
+  METRIC.hundredsVsCountry,
+  METRIC.hundredsVsCountryTest,
+  METRIC.hundredsVsCountryOdi,
+  METRIC.hundredsInCountryTest,
+  METRIC.tournamentHundreds,
+  METRIC.tournamentFifties,
+  METRIC.tournamentPlayerOfMatch,
+];
 
 function numericDeltas(metric: string, correct: number) {
   if (metric === METRIC.debutAge) return [1, 2, 3, 4, -1, -2, -3];
   if (metric === METRIC.bowlingEconomy) return [0.25, 0.4, 0.6, 0.85, -0.25, -0.4, -0.55, -0.75];
-  if ([METRIC.hundreds, METRIC.wicketHauls, METRIC.tournamentsWon, METRIC.battingPosition].some((value) => value === metric)) {
+  if ([METRIC.hundreds, METRIC.wicketHauls, METRIC.tournamentsWon, METRIC.battingPosition, ...COUNTED_HUNDREDS].some((value) => value === metric)) {
     return [1, 2, 3, 4, 5, -1, -2, -3];
   }
-  if ([METRIC.debutMin, METRIC.debutMax, METRIC.lastMatchYear].some((value) => value === metric)) {
-    return [1, 2, 3, 4, 5, 6, -1, -2, -3, -4];
-  }
-  if (metric === METRIC.highestScore) return [8, 12, 16, 21, 27, -8, -12, -17, -23];
-  if ([METRIC.wickets, METRIC.wicketsHomeTest, METRIC.wicketsAwayTest].some((value) => value === metric)) {
+  if (metric === METRIC.lastMatchYear) return [1, 2, 3, 4, 5, 6, -1, -2, -3, -4];
+  if (metric === METRIC.highestScore || metric === METRIC.tournamentHighestScore) return [8, 12, 16, 21, 27, -8, -12, -17, -23];
+  if ([METRIC.wickets, METRIC.wicketsHomeTest, METRIC.wicketsAwayTest, METRIC.tournamentWickets].some((value) => value === metric)) {
     if (correct >= 200) return [15, 28, 42, 55, 70, -15, -28, -40, -58];
     if (correct >= 50) return [5, 9, 14, 21, -5, -9, -14, -20];
     return [2, 3, 5, 7, -2, -3, -4];
   }
   if (metric === METRIC.manOfTheMatch) return [2, 3, 5, 7, -2, -3, -4];
-  if ([METRIC.battingAvgMax, METRIC.battingAvgMin, METRIC.bowlingAverage].some((value) => value === metric)) {
+  if (
+    [
+      METRIC.battingAvgMax,
+      METRIC.battingAvgMin,
+      METRIC.bowlingAverage,
+      METRIC.battingAvgInCountry,
+      METRIC.battingAvgVsCountry,
+      METRIC.battingAvgVsCountryTest,
+      METRIC.battingAvgVsCountryOdi,
+      METRIC.tournamentBattingAverage,
+    ].some((value) => value === metric)
+  ) {
     return [2.4, 3.9, 5.6, 7.8, -2.2, -3.7, -5.4, -7.1];
   }
-  if ([METRIC.battingSrMax, METRIC.battingSrMin, METRIC.bowlingStrikeRate].some((value) => value === metric)) {
+  if ([METRIC.battingSrMax, METRIC.battingSrMin, METRIC.bowlingStrikeRate, METRIC.battingSrVsCountryT20, METRIC.tournamentStrikeRate].some((value) => value === metric)) {
     return [4.5, 8.2, 12.1, 16.4, -4.2, -7.8, -11.5, -15.2];
   }
   return [1, 2, 3, 5, 8, -1, -2, -3, -5];
@@ -576,10 +620,17 @@ function yearMetric(metric: string) {
   return metric === METRIC.debutMin || metric === METRIC.debutMax || metric === METRIC.lastMatchYear;
 }
 
+function consecutiveYears(correct: number, latestYear: number) {
+  const starts = shuffle([0, 1, 2, 3].map((offset) => correct - offset)).filter((start) => start + 3 <= latestYear);
+  const start = starts[0] ?? latestYear - 3;
+  return [0, 1, 2, 3].map((offset) => start + offset).filter((year) => year !== correct).map(String);
+}
+
 function numericDistractors(metric: string, correct: number, correctLabel: string) {
   const seen = new Set([correctLabel]);
   const out: string[] = [];
   const latestYear = new Date().getUTCFullYear();
+  if (metric === METRIC.debutMin || metric === METRIC.debutMax) return consecutiveYears(correct, latestYear);
   const add = (value: number) => {
     if (value <= 0) return;
     const rounded = integerStat(metric) ? Math.round(value) : Math.round(value * 100) / 100;
@@ -624,10 +675,25 @@ function usableStat(metric: string, value: number | null) {
   return value > 0 || (value === 0 && metricAllowsZero(metric));
 }
 
+function namedCountries(title: string, metric: string, player: Player) {
+  if (!questionHasCountryToken(title)) return [""];
+  const home = player.country.trim();
+  if (!home) return [];
+  const choices = VERSUS_METRICS.includes(metric) ? NAMED_OPPONENTS : IN_COUNTRY_METRICS.includes(metric) ? COUNTRY_OPTIONS : null;
+  if (!choices) return [home];
+  return shuffle(choices.filter((name) => name.toLowerCase() !== home.toLowerCase()));
+}
+
 function namedStatItem(title: string, format: string, metric: string, player: Player, players: Player[]): BuiltQuizQuestion | null {
   if (!metricRoleOk(player.role, metric)) return null;
-  const country = questionHasCountryToken(title) ? player.country.trim() : "";
-  if (questionHasCountryToken(title) && !country) return null;
+  for (const country of namedCountries(title, metric, player)) {
+    const item = namedStatItemFor(title, format, metric, player, players, country);
+    if (item) return item;
+  }
+  return null;
+}
+
+function namedStatItemFor(title: string, format: string, metric: string, player: Player, players: Player[], country: string): BuiltQuizQuestion | null {
   let labels: string[] = [];
   let correctAt = 0;
   if (metricIsTextStat(metric)) {
@@ -790,6 +856,36 @@ function buildDebutAgainstTeam(title: string, players: Player[], formats: string
   return null;
 }
 
+function buildBattedAtPosition(title: string, players: Player[], formats: string[]): BuiltQuizQuestion | null {
+  const target = Number(title.match(/at number (\d+)/i)?.[1]);
+  if (!Number.isInteger(target)) return null;
+  for (const format of formats) {
+    const rows = players.flatMap((player) => {
+      if (!roleIn(player, BATTER_ROLES)) return [];
+      const position = playerStatValue(player, format, "", METRIC.battingPosition);
+      return position == null ? [] : [{ player, position }];
+    });
+    const positions = new Map(rows.map((row) => [row.player.id, row.position]));
+    const others = rows.filter((row) => Math.abs(row.position - target) >= 2).map((row) => row.player);
+    const matches = shuffle(rows.filter((row) => row.position === target).map((row) => row.player)).slice(0, 20);
+    for (const correct of matches) {
+      const wrong = pickNearDebutYear(others, format, playerDebutYear(correct, format) ?? 2005, 3, new Set([correct.country]));
+      if (!wrong) continue;
+      const options = shuffle([correct, ...wrong]);
+      if (!enoughCountries(options, players)) continue;
+      const values = new Map(options.map((player) => [player.id, `Usually No. ${positions.get(player.id)}`]));
+      return {
+        title: fillPlayerQuestionTitle(title, { format }),
+        format,
+        metric: METRIC.battedAtPosition,
+        country: "",
+        options: nameChoices(options, correct.id, values),
+      };
+    }
+  }
+  return null;
+}
+
 function buildCaptained(title: string, players: Player[]): BuiltQuizQuestion | null {
   const others = players.filter((player) => player.captained_international === false);
   const captains = shuffle(players.filter((player) => player.captained_international === true)).slice(0, 40);
@@ -802,7 +898,14 @@ function buildCaptained(title: string, players: Player[]): BuiltQuizQuestion | n
   return null;
 }
 
-export function buildStatQuestion(title: string, storedMetric: string, players: Player[], usedSubjects: Set<string>, lockedFormat?: string): BuiltQuizQuestion | null {
+export function buildStatQuestion(
+  title: string,
+  storedMetric: string,
+  players: Player[],
+  usedSubjects: Set<string>,
+  lockedFormat?: string,
+  subjectRoles: string[] | null = null,
+): BuiltQuizQuestion | null {
   const metric = resolvePlayerMetric(title, storedMetric);
   if (!metric) return null;
   const available = slotFormats(title, metric);
@@ -812,6 +915,7 @@ export function buildStatQuestion(title: string, storedMetric: string, players: 
   if (metric === METRIC.bowlerDismissedBatter) return buildBowlerDismissedBatter(title, players, usedSubjects);
   if (metric === METRIC.debutAgainstTeam) return buildDebutAgainstTeam(title, players, formats);
   if (metric === METRIC.captained) return buildCaptained(title, players);
+  if (metric === METRIC.battedAtPosition) return buildBattedAtPosition(title, players, formats);
   const relation = subjectDebutRelation(title);
   if (relation) {
     for (const format of formats) {
@@ -835,7 +939,7 @@ export function buildStatQuestion(title: string, storedMetric: string, players: 
     for (const format of formats) {
       for (const preferUnused of [true, false]) {
         for (const player of shuffle(players)) {
-          if (preferUnused && usedSubjects.has(player.id)) continue;
+          if ((preferUnused && usedSubjects.has(player.id)) || !roleIn(player, subjectRoles)) continue;
           const item = namedStatItem(title, format, metric, player, players);
           if (!item) continue;
           usedSubjects.add(player.id);

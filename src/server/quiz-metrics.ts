@@ -83,12 +83,37 @@ export const METRIC = {
   debutAgainstTeam: "debut_against_team",
   bowlerDismissedBatter: "bowler_dismissed_batter_most",
   whoAmI: "who_am_i",
+  battingAvgVsCountry: "batting_average_vs_country",
+  hundredsVsCountry: "hundreds_vs_country",
+  battedAtPosition: "batted_at_position",
+  tournamentBattingAverage: "tournament_batting_average",
+  tournamentStrikeRate: "tournament_strike_rate",
+  tournamentHundreds: "tournament_hundreds",
+  tournamentFifties: "tournament_fifties",
+  tournamentHighestScore: "tournament_highest_score",
+  tournamentPlayerOfMatch: "tournament_player_of_match",
+  tournamentWickets: "tournament_wickets",
 } as const;
 
-export const FIXED_ANSWER_METRICS = new Set<string>([METRIC.whoAmI, METRIC.bowlerDismissedBatter, METRIC.debutAgainstTeam]);
+export const FIXED_ANSWER_METRICS = new Set<string>([METRIC.whoAmI, METRIC.bowlerDismissedBatter, METRIC.debutAgainstTeam, METRIC.battedAtPosition]);
 
 const KNOWN = new Set<string>(Object.values(METRIC));
 const FORMATS = ["odi", "t20", "test"] as const;
+export const TOURNAMENT_FORMATS = ["odi_wc", "t20_wc", "ct"];
+const TOURNAMENT_BASE_FORMAT: Record<string, string> = { odi_wc: "odi", t20_wc: "t20", ct: "odi" };
+const TOURNAMENT_FIELDS: Record<string, string> = {
+  [METRIC.tournamentBattingAverage]: "batting_average",
+  [METRIC.tournamentStrikeRate]: "strike_rate",
+  [METRIC.tournamentHundreds]: "hundreds",
+  [METRIC.tournamentFifties]: "fifties",
+  [METRIC.tournamentHighestScore]: "highest_score",
+  [METRIC.tournamentPlayerOfMatch]: "player_of_match",
+  [METRIC.tournamentWickets]: "wickets",
+};
+
+export function isTournamentMetric(metric: string) {
+  return metric in TOURNAMENT_FIELDS;
+}
 
 export function questionHasFormatToken(title: string) {
   return title.includes("{format}");
@@ -128,7 +153,9 @@ export function inferPlayerMetric(title: string) {
   const text = title.toLowerCase();
   if (text.includes("who am i")) return METRIC.whoAmI;
   if (title.includes("{batter_name}") && text.includes("dismiss")) return METRIC.bowlerDismissedBatter;
+  if (title.includes("{tournament}")) return inferTournamentMetric(text);
   if (questionHasPlayerNameToken(title)) return inferNamedPlayerStatMetric(title);
+  if (/\bat number \d+\b/.test(text) && text.includes("batted")) return METRIC.battedAtPosition;
   if (text.includes("captain")) return METRIC.captained;
   if (text.includes("oldest")) return METRIC.ageOldest;
   if (text.includes("youngest")) return METRIC.ageYoungest;
@@ -181,6 +208,7 @@ function inferNamedPlayerStatMetric(title: string) {
   if (text.includes("team") && (text.includes("last") || text.includes("final"))) return METRIC.lastMatchTeam;
   if (text.includes("year") && (text.includes("last") || text.includes("final"))) return METRIC.lastMatchYear;
   if (text.includes("year") && text.includes("debut")) return METRIC.debutMin;
+  if (questionHasCountryToken(title) && !text.includes("wicket")) return inferCountryStatMetric(title, text);
   if (text.includes("against which team") || (text.includes("against") && (text.includes("centur") || text.includes("hundred")))) {
     return METRIC.mostHundredsAgainst;
   }
@@ -243,12 +271,26 @@ function inferWorldCupMetric(text: string) {
   return "";
 }
 
+function inferTournamentMetric(text: string) {
+  if (text.includes("player of the match") || text.includes("man of the match")) return METRIC.tournamentPlayerOfMatch;
+  if (text.includes("wicket")) return METRIC.tournamentWickets;
+  if (text.includes("strike rate")) return METRIC.tournamentStrikeRate;
+  if (text.includes("average")) return METRIC.tournamentBattingAverage;
+  if (text.includes("highest") && text.includes("score")) return METRIC.tournamentHighestScore;
+  if (text.includes("fift") || /\b50'?’?s\b/.test(text)) return METRIC.tournamentFifties;
+  if (text.includes("hundred") || text.includes("centur")) return METRIC.tournamentHundreds;
+  return "";
+}
+
 function inferCountryStatMetric(title: string, text: string) {
   if (!questionHasCountryToken(title)) return "";
   const hundreds = text.includes("hundred") || text.includes("centur");
   const wickets = text.includes("wicket");
   const versus = text.includes(" vs ") || text.includes("versus") || text.includes("against");
   const odi = text.includes("odi") || text.includes("one-day");
+  const anyFormat = questionHasFormatToken(title);
+  if (hundreds && versus && anyFormat) return METRIC.hundredsVsCountry;
+  if (text.includes("average") && versus && anyFormat) return METRIC.battingAvgVsCountry;
   if (hundreds && odi) return METRIC.hundredsVsCountryOdi;
   if (hundreds && versus) return METRIC.hundredsVsCountryTest;
   if (hundreds) return METRIC.hundredsInCountryTest;
@@ -271,7 +313,7 @@ export function resolvePlayerMetric(title: string, stored = "") {
 export function formatNamedInTitle(title: string) {
   const text = title.toLowerCase();
   if (text.includes("t20 international") || /\bt20is?\b/.test(text)) return "t20";
-  if (text.includes("odis") || text.includes("odi cricket")) return "odi";
+  if (/\bodis?\b/.test(text)) return "odi";
   if (text.includes("test")) return "test";
   return "";
 }
@@ -296,6 +338,10 @@ export function slotFormats(title: string, metric: string) {
   if (metric === METRIC.battingAvgVsCountryOdi || metric === METRIC.hundredsVsCountryOdi) return ["odi"];
   if (metric === METRIC.battingSrVsCountryT20) return ["t20"];
   if (metric === METRIC.whoAmI) return [""];
+  if (metric === METRIC.tournamentHundreds) return ["odi_wc", "ct"];
+  if (metric === METRIC.tournamentPlayerOfMatch) return ["odi_wc", "t20_wc"];
+  if (isTournamentMetric(metric)) return TOURNAMENT_FORMATS;
+  if (metric === METRIC.hundredsVsCountry) return ["odi", "test"];
   if (questionHasFormatToken(title)) return ["odi", "t20", "test"];
   const named = formatNamedInTitle(title);
   if (named) return [named];
@@ -320,6 +366,7 @@ function metricIsBowling(metric: string) {
     METRIC.t20WcBowlingSr,
     METRIC.mostDismissedBatter,
     METRIC.bowlerDismissedBatter,
+    METRIC.tournamentWickets,
   ].some((value) => value === metric);
 }
 
@@ -354,6 +401,7 @@ export function metricRoleOk(role: string, metric: string) {
       METRIC.debutAge,
       METRIC.debutAgainstTeam,
       METRIC.whoAmI,
+      METRIC.tournamentPlayerOfMatch,
     ].some((value) => value === metric)
   ) {
     return true;
@@ -386,7 +434,7 @@ function countOrZero(played: boolean, value: number | null | undefined) {
 }
 
 export function playerDebutYear(player: Player, format: string) {
-  if (format) return asFloat(formatStats(player, format)?.debut_year);
+  if (format) return asFloat(formatStats(player, TOURNAMENT_BASE_FORMAT[format] ?? format)?.debut_year);
   let earliest: number | null = null;
   for (const key of FORMATS) {
     const year = formatStats(player, key)?.debut_year;
@@ -526,6 +574,22 @@ export function playerStatValue(player: Player, format: string, country: string,
         player.hundreds_vs_south_africa_odi,
         player.hundreds_vs_pakistan_odi,
       );
+    case METRIC.battingAvgVsCountry:
+      if (format === "test") return playerStatValue(player, format, country, METRIC.battingAvgVsCountryTest);
+      if (format === "odi") return playerStatValue(player, format, country, METRIC.battingAvgVsCountryOdi);
+      if (format !== "t20") return null;
+      return countryNumber(
+        country,
+        player.batting_avg_vs_india_t20,
+        player.batting_avg_vs_australia_t20,
+        player.batting_avg_vs_england_t20,
+        player.batting_avg_vs_south_africa_t20,
+        player.batting_avg_vs_pakistan_t20,
+      );
+    case METRIC.hundredsVsCountry:
+      if (format === "test") return playerStatValue(player, format, country, METRIC.hundredsVsCountryTest);
+      if (format === "odi") return playerStatValue(player, format, country, METRIC.hundredsVsCountryOdi);
+      return null;
     case METRIC.battingSrVsCountryT20:
       return countryNumber(
         country,
@@ -638,6 +702,12 @@ export function playerStatValue(player: Player, format: string, country: string,
       break;
   }
 
+  const tournamentField = TOURNAMENT_FIELDS[metric];
+  if (tournamentField) {
+    if (!TOURNAMENT_FORMATS.includes(format)) return null;
+    return asFloat((player as unknown as Record<string, number | null | undefined>)[`${format}_${tournamentField}`]);
+  }
+
   const stats = formatStats(player, format || "odi");
   if (!stats) return null;
   const played = formatPlayed(stats);
@@ -708,7 +778,22 @@ export function playerStatText(player: Player, format: string, metric: string) {
 }
 
 export function formatPlayerStatAnswer(metric: string, value: number) {
-  const averages = [METRIC.battingAvgMax, METRIC.battingAvgMin, METRIC.battingSrMax, METRIC.battingSrMin, METRIC.bowlingAverage, METRIC.bowlingStrikeRate, METRIC.bowlingEconomy];
+  const averages = [
+    METRIC.battingAvgMax,
+    METRIC.battingAvgMin,
+    METRIC.battingSrMax,
+    METRIC.battingSrMin,
+    METRIC.bowlingAverage,
+    METRIC.bowlingStrikeRate,
+    METRIC.bowlingEconomy,
+    METRIC.battingAvgInCountry,
+    METRIC.battingAvgVsCountry,
+    METRIC.battingAvgVsCountryTest,
+    METRIC.battingAvgVsCountryOdi,
+    METRIC.battingSrVsCountryT20,
+    METRIC.tournamentBattingAverage,
+    METRIC.tournamentStrikeRate,
+  ];
   if (averages.some((value) => value === metric) && value !== Math.trunc(value)) return value.toFixed(2);
   return String(Math.round(value));
 }
@@ -803,7 +888,7 @@ export function correctPlayerIndexes(players: Player[], format: string, country:
   return bestPlayerIndexes(players, format, country, metric);
 }
 
-export function formatOptionStat(metric: string, value: number | null) {
+function formatOptionStatPlural(metric: string, value: number | null) {
   if (value == null) return "";
   const rounded = Math.round(value);
   switch (metric) {
@@ -814,6 +899,7 @@ export function formatOptionStat(metric: string, value: number | null) {
     case METRIC.wicketsInCountry:
     case METRIC.odiWcWickets:
     case METRIC.t20WcWickets:
+    case METRIC.tournamentWickets:
       return `${rounded} wickets`;
     case METRIC.runs:
       return `${rounded} runs`;
@@ -823,12 +909,15 @@ export function formatOptionStat(metric: string, value: number | null) {
     case METRIC.hundredsVsCountryTest:
     case METRIC.hundredsInCountryTest:
     case METRIC.hundredsVsCountryOdi:
+    case METRIC.hundredsVsCountry:
+    case METRIC.tournamentHundreds:
     case METRIC.odiWcHundreds:
     case METRIC.odiWcFinalHundreds:
     case METRIC.odiWcSemiHundreds:
     case METRIC.t20WcHundreds:
       return `${rounded} centuries`;
     case METRIC.fifties:
+    case METRIC.tournamentFifties:
     case METRIC.odiWcFifties:
     case METRIC.odiWcFinalFifties:
     case METRIC.odiWcSemiFifties:
@@ -841,6 +930,7 @@ export function formatOptionStat(metric: string, value: number | null) {
     case METRIC.manOfTheMatch:
     case METRIC.odiWcPlayerOfMatch:
     case METRIC.t20WcPlayerOfMatch:
+    case METRIC.tournamentPlayerOfMatch:
       return `${rounded} awards`;
     case METRIC.tournamentsWon:
       return `${rounded} titles`;
@@ -862,6 +952,26 @@ export function formatOptionStat(metric: string, value: number | null) {
     default:
       return value === rounded ? String(rounded) : value.toFixed(2);
   }
+}
+
+const SINGULAR_UNITS: Record<string, string> = {
+  centuries: "century",
+  fifties: "fifty",
+  sixes: "six",
+  matches: "match",
+  awards: "award",
+  titles: "title",
+  catches: "catch",
+  balls: "ball",
+  hauls: "haul",
+  wickets: "wicket",
+  runs: "run",
+};
+
+export function formatOptionStat(metric: string, value: number | null) {
+  const label = formatOptionStatPlural(metric, value);
+  const match = label.match(/^1 (\w+)$/);
+  return match && SINGULAR_UNITS[match[1]] ? `1 ${SINGULAR_UNITS[match[1]]}` : label;
 }
 
 const CLUE_FORMAT_ALIASES: Record<string, string> = {

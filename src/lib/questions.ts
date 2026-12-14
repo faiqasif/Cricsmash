@@ -103,6 +103,14 @@ export const FORMAT_QUESTION_PHRASES = {
   test: "Test cricket",
 } as const;
 
+const FORMAT_SHORT_NAMES: Record<string, string> = { odi: "ODI", t20: "T20I", test: "Test" };
+
+export const TOURNAMENT_QUESTION_PHRASES: Record<string, string> = {
+  odi_wc: "the ODI World Cup",
+  t20_wc: "the T20 World Cup",
+  ct: "the Champions Trophy",
+};
+
 export const PLAYER_QUESTION_FORMATS = ["odi", "t20", "test"] as const;
 export type PlayerQuestionFormat = (typeof PLAYER_QUESTION_FORMATS)[number];
 
@@ -131,7 +139,10 @@ export function fillPlayerQuestionTitle(
 ) {
   let out = title;
   const format = options?.format;
-  if (format) {
+  if (format && format in TOURNAMENT_QUESTION_PHRASES) {
+    out = out.split(TOURNAMENT_NAME_TOKEN).join(TOURNAMENT_QUESTION_PHRASES[format]);
+  } else if (format) {
+    if (format in FORMAT_SHORT_NAMES) out = out.split(`${FORMAT_NAME_TOKEN} debut`).join(`${FORMAT_SHORT_NAMES[format]} debut`);
     const phrase =
       format in FORMAT_QUESTION_PHRASES
         ? FORMAT_QUESTION_PHRASES[format as PlayerQuestionFormat]

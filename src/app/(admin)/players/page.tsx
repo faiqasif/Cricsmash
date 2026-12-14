@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ConfirmDeleteModal, openConfirm } from "@/components/ui/confirm-delete-modal";
 import { PlayerImportActions } from "@/components/players/player-import-modal";
 import { PlayersTable } from "@/components/players/players-table";
+import { PlayerViewModal } from "@/components/players/player-view-modal";
 import { api } from "@/lib/api";
 import type { PlayerListItem, PlayerListResponse } from "@/lib/players";
 
@@ -19,6 +20,7 @@ export default function PlayersPage() {
   const [country, setCountry] = useState("");
   const [error, setError] = useState("");
   const [pendingDelete, setPendingDelete] = useState<PlayerListItem | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -86,8 +88,10 @@ export default function PlayersPage() {
         }}
         onPageChange={setPage}
         onDelete={(player) => openConfirm(setPendingDelete, player)}
+        onView={(player) => setViewingId(player.id)}
         importActions={<PlayerImportActions onSaved={load} />}
       />
+      <PlayerViewModal playerId={viewingId} onClose={() => setViewingId(null)} />
       <ConfirmDeleteModal
         open={Boolean(pendingDelete)}
         title="Delete player?"

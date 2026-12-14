@@ -3,13 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api";
-import { generateDailyQuiz } from "@/lib/daily-quiz";
-import {
-  fetchAllCategories,
-  fetchAllQuestions,
-  GENERAL_CATEGORY_NAME,
-  type Category,
-} from "@/lib/questions";
+import { fetchQuizCategories, generateDailyQuiz } from "@/lib/daily-quiz";
+import { GENERAL_CATEGORY_NAME, type Category } from "@/lib/questions";
 
 function todayISO() {
   const now = new Date();
@@ -28,6 +23,7 @@ export function QuizGenerateForm({ initialDate, lockDate = false, initialCategor
   const today = todayISO();
   const minDate = lockDate && initialDate && initialDate < today ? initialDate : today;
   const [categories, setCategories] = useState<Category[]>([]);
+  const [loadingCategories, setLoadingCategories] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => initialCategories.map((item) => item.category_id));
   const [counts, setCounts] = useState<Record<string, string>>(() =>
     Object.fromEntries(initialCategories.map((item) => [item.category_id, String(item.count)])),
@@ -45,24 +41,14 @@ export function QuizGenerateForm({ initialDate, lockDate = false, initialCategor
   }, [counts, selectedIds]);
 
   useEffect(() => {
-    Promise.all([
-      fetchAllCategories(),
-      fetchAllQuestions({ type: "player", status: "active" }),
-      fetchAllQuestions({ type: "general", status: "active" }),
-      fetchAllQuestions({ type: "tournament", status: "active" }),
-    ])
-      .then(([all, playerQuestions, generalQuestions, tournamentQuestions]) => {
-        const withTemplates = new Set(
-          [...playerQuestions, ...generalQuestions, ...tournamentQuestions].map((item) => item.category_id),
-        );
-        const items = all
-          .filter((item) => item.status === "active" && withTemplates.has(item.id))
-          .sort((a, b) => {
-            const aGeneral = a.name.trim().toLowerCase() === GENERAL_CATEGORY_NAME.toLowerCase();
-            const bGeneral = b.name.trim().toLowerCase() === GENERAL_CATEGORY_NAME.toLowerCase();
-            if (aGeneral !== bGeneral) return aGeneral ? -1 : 1;
-            return a.name.localeCompare(b.name);
-          });
+    fetchQuizCategories()
+      .then((all) => {
+        const items = [...all].sort((a, b) => {
+          const aGeneral = a.name.trim().toLowerCase() === GENERAL_CATEGORY_NAME.toLowerCase();
+          const bGeneral = b.name.trim().toLowerCase() === GENERAL_CATEGORY_NAME.toLowerCase();
+          if (aGeneral !== bGeneral) return aGeneral ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        });
         setCategories(items);
         setCounts((prev) => {
           const next = { ...prev };
@@ -72,7 +58,8 @@ export function QuizGenerateForm({ initialDate, lockDate = false, initialCategor
           return next;
         });
       })
-      .catch(() => setCategories([]));
+      .catch(() => setCategories([]))
+      .finally(() => setLoadingCategories(false));
   }, []);
 
   const toggleCategory = useCallback((id: string) => {
@@ -151,7 +138,9 @@ export function QuizGenerateForm({ initialDate, lockDate = false, initialCategor
           Select one or more, then set the question count for each. Categories with no templates are hidden. Tournament categories copy A–D from Tournament events.
         </p>
       </div>
-      {categories.length === 0 ? (
+      {loadingCategories ? (
+        <p className="mt-3 text-sm text-zinc-500">Loading categories…</p>
+      ) : categories.length === 0 ? (
         <p className="mt-3 text-sm text-zinc-500">No active categories found.</p>
       ) : (
         <ul className="mt-3 space-y-2">

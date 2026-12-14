@@ -2,7 +2,7 @@ import type { DailyQuizPlayer } from "@/lib/daily-quiz";
 import type { Question } from "@/lib/questions";
 import { fillTournamentTitle } from "@/lib/questions";
 import type { Player } from "@/lib/players";
-import { buildStatQuestion } from "@/server/quiz-pick";
+import { buildStatQuestion, categoryRoles } from "@/server/quiz-pick";
 import { resolvePlayerMetric, slotFormats } from "@/server/quiz-metrics";
 
 export type FormatUses = Map<string, Set<string>>;
@@ -140,7 +140,7 @@ function appendFromSlots(
     const pool = templatePlayers(slot.question, players);
     let built = null;
     for (let attempt = 0; attempt < 8 && !built; attempt += 1) {
-      built = buildStatQuestion(slot.question.title, slot.question.metric ?? "", pool, usedSubjects, slot.format);
+      built = buildStatQuestion(slot.question.title, slot.question.metric ?? "", pool, usedSubjects, slot.format, categoryRoles(slot.question.category_name));
     }
     if (!built) continue;
     items.push({
