@@ -46,6 +46,12 @@ export function errorResponse(err: unknown) {
   if (err instanceof Error && err.name === "NotificationInputError") {
     return fail(400, "invalid_input", err.message);
   }
+  if (err instanceof Error && err.name === "FeedInputError") {
+    return fail(400, "invalid_input", err.message);
+  }
+  if (err instanceof Error && err.name === "FeedNotFoundError") {
+    return fail(404, "not_found", err.message);
+  }
   if (err instanceof Error && err.name === "CatalogInputError") {
     return fail(400, "invalid_input", err.message);
   }

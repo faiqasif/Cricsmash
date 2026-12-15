@@ -79,7 +79,9 @@ export function TopBar({ onMenuClick }: TopBarProps) {
     pathname === "/tournaments" ||
     pathname === "/categories" ||
     pathname === "/games" ||
-    pathname.startsWith("/games/")
+    pathname.startsWith("/games/") ||
+    pathname === "/feed" ||
+    pathname.startsWith("/feed/")
   ) {
     return null;
   }

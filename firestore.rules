@@ -107,6 +107,14 @@ rules_version = '2';
 //   - updated_at: string (required)
 // Tournament-specific question templates are stored in questions with tournament_id.
 //
+// Collection: feedPosts
+// Document ID: the post UUID (matches {postId} in feed/{post_date}/{postId}.webp)
+// Fields: post_date (YYYY-MM-DD), author_name, caption, image_url, storage_path,
+//   image_width, image_height, image_size_bytes, status (draft | published),
+//   likes_count, comments_count, published_at (null while draft), created_at, updated_at
+// Anyone can read. The app queries status == "published" and post_date <= today,
+// ordered by published_at descending.
+//
 // Stat fields are checked by the Next.js server. Checking every stat here
 // exceeds Firestore's 1000-expression evaluation limit and denies every write.
 //
@@ -325,6 +333,27 @@ service cloud.firestore {
         && data.keys().size() <= 14;
     }
 
+    function isValidFeedPost(data) {
+      return data.keys().hasOnly(['post_date', 'author_name', 'caption', 'image_url', 'storage_path', 'image_width', 'image_height',
+          'image_size_bytes', 'status', 'likes_count', 'comments_count', 'published_at', 'created_at', 'updated_at'])
+        && isString(data.post_date, 10, 10)
+        && data.post_date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isString(data.author_name, 1, 80)
+        && isString(data.caption, 1, 2200)
+        && isString(data.image_url, 1, 2000)
+        && isString(data.storage_path, 1, 300)
+        && data.image_width is int
+        && data.image_height is int
+        && data.image_size_bytes is int
+        && data.image_size_bytes < 300 * 1024
+        && data.status in ['draft', 'published']
+        && data.likes_count is int
+        && data.comments_count is int
+        && (data.published_at == null || data.published_at is string)
+        && data.created_at is string
+        && data.updated_at is string;
+    }
+
     function isValidPlayerField(data) {
       return data.keys().hasOnly(['name', 'applies_to', 'created_at'])
         && isString(data.name, 2, 120)
@@ -437,6 +466,14 @@ service cloud.firestore {
       allow get, list: if isSignedIn();
       allow create: if isSignedIn() && isValidPlayerField(request.resource.data);
       allow update: if isSignedIn() && isValidPlayerField(request.resource.data)
+        && request.resource.data.created_at == resource.data.created_at;
+      allow delete: if isSignedIn();
+    }
+
+    match /feedPosts/{postId} {
+      allow get, list: if true;
+      allow create: if isSignedIn() && isValidFeedPost(request.resource.data);
+      allow update: if isSignedIn() && isValidFeedPost(request.resource.data)
         && request.resource.data.created_at == resource.data.created_at;
       allow delete: if isSignedIn();
     }

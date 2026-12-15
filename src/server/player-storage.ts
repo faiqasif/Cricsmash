@@ -107,18 +107,22 @@ export function playersSnapshot(
 }
 
 async function putGzip(objectPath: string, gzip: Uint8Array, cacheControl: string) {
-  const boundary = `gzipjson${Date.now()}`;
+  await putStorageObject(objectPath, gzip, "application/gzip", cacheControl);
+}
+
+export async function putStorageObject(objectPath: string, bytes: Uint8Array, contentType: string, cacheControl: string) {
+  const boundary = `upload${Date.now()}`;
   const head = new TextEncoder().encode(
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({
-      contentType: "application/gzip",
+      contentType,
       cacheControl,
-    })}\r\n--${boundary}\r\nContent-Type: application/gzip\r\n\r\n`,
+    })}\r\n--${boundary}\r\nContent-Type: ${contentType}\r\n\r\n`,
   );
   const tail = new TextEncoder().encode(`\r\n--${boundary}--\r\n`);
-  const body = new Uint8Array(head.length + gzip.length + tail.length);
+  const body = new Uint8Array(head.length + bytes.length + tail.length);
   body.set(head, 0);
-  body.set(gzip, head.length);
-  body.set(tail, head.length + gzip.length);
+  body.set(bytes, head.length);
+  body.set(tail, head.length + bytes.length);
   const url = new URL(`https://storage.googleapis.com/upload/storage/v1/b/${storageBucket()}/o`);
   url.searchParams.set("uploadType", "multipart");
   url.searchParams.set("name", objectPath);
@@ -139,7 +143,7 @@ async function putGzip(objectPath: string, gzip: Uint8Array, cacheControl: strin
     } catch {
       // The storage API returned a non-JSON error page.
     }
-    throw new Error(message || "Could not save the JSON file.");
+    throw new Error(message || "Could not save the file to Firebase Storage.");
   }
 }
 
@@ -191,6 +195,10 @@ async function listObjectNames(prefix: string) {
   return names;
 }
 
+export async function deleteStorageObject(name: string) {
+  await deleteObject(name);
+}
+
 async function deleteObject(name: string) {
   const response = await fetch(`https://storage.googleapis.com/storage/v1/b/${storageBucket()}/o/${encodeURIComponent(name)}`, {
     method: "DELETE",
@@ -198,7 +206,7 @@ async function deleteObject(name: string) {
   });
   if (!response.ok && response.status !== 404) {
     const text = await response.text();
-    throw new Error(text.slice(0, 240) || "Could not remove an old JSON file.");
+    throw new Error(text.slice(0, 240) || "Could not remove an old file from Firebase Storage.");
   }
 }
 
