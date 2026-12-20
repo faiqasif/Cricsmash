@@ -9,11 +9,14 @@ import type {
 } from "@/lib/fake-or-real-game";
 import { allQuestions, CatalogInputError, CatalogNotFoundError, getCategory, saveQuestionUsage } from "@/server/catalog";
 import type { Question } from "@/lib/questions";
+import { listActivePlayers } from "@/server/players";
+import { listTournamentQuizAnswers } from "@/server/tournaments";
+import { buildForStatement, unusedSides, type ForSide } from "@/server/for-pick";
 
 const COLLECTION = "fakeOrRealGames";
 const STATUSES = ["pending", "active", "past"] as const;
 
-type StoredItem = FakeOrRealItem & { question_id: string };
+type StoredItem = FakeOrRealItem & { question_id: string; side?: ForSide };
 
 type StoredGame = {
   quiz_date: string;
@@ -88,6 +91,7 @@ function readItem(value: unknown): StoredItem | null {
     title: typeof row.title === "string" ? row.title : "",
     category_name: typeof row.category_name === "string" ? row.category_name : undefined,
     options: readOptions(row.options),
+    side: row.side === "fake" || row.side === "real" ? row.side : undefined,
   };
 }
 
@@ -116,7 +120,7 @@ function toGame(game: StoredGame & { id: string }): FakeOrRealGame {
     quiz_date: game.quiz_date,
     status: game.status,
     times_played: game.times_played,
-    items: game.items.map(({ question_id: _questionId, ...item }) => item),
+    items: game.items.map(({ question_id: _questionId, side: _side, ...item }) => item),
   };
 }
 
@@ -138,6 +142,19 @@ async function refreshPast(game: StoredGame & { id: string }) {
     await setDocument(COLLECTION, game.id, storedBody(game));
   }
   return game;
+}
+
+function sameSides(saved: string[] | undefined, sides: string[]) {
+  const left = [...(saved ?? [])].sort().join("|");
+  const right = [...sides].sort().join("|");
+  return left === right;
+}
+
+function generatedOptions(side: ForSide): FakeOrRealOption[] {
+  return [
+    { name: "Fake", correct: side === "fake", option: 1 },
+    { name: "Real", correct: side === "real", option: 2 },
+  ];
 }
 
 function statementOptions(question: Question): FakeOrRealOption[] {
@@ -171,7 +188,37 @@ async function syncUsage(
       if (item.question_id) elsewhere.add(item.question_id);
     }
   }
+  const templateSides = new Map<string, Set<string>>();
+  for (const game of games) {
+    if (previous && game.id === previous.id) continue;
+    for (const item of game.items) {
+      if (!item.question_id || !item.side) continue;
+      const sides = templateSides.get(item.question_id) ?? new Set<string>();
+      sides.add(item.side);
+      templateSides.set(item.question_id, sides);
+    }
+  }
+  for (const item of nextItems) {
+    if (!item.question_id || !item.side) continue;
+    const sides = templateSides.get(item.question_id) ?? new Set<string>();
+    sides.add(item.side);
+    templateSides.set(item.question_id, sides);
+  }
   for (const question of questions) {
+    if (question.type === "for_template") {
+      const sides = [...(templateSides.get(question.id) ?? [])];
+      const touched =
+        nextIds.has(question.id) ||
+        previousIds.has(question.id) ||
+        sides.length > 0 ||
+        (question.used_formats ?? []).length > 0;
+      if (!touched) continue;
+      const used = sides.includes("fake") && sides.includes("real");
+      const lastUsedOn = sides.length > 0 ? (nextIds.has(question.id) ? quizDate : question.last_used_on) : null;
+      if (question.used === used && question.last_used_on === lastUsedOn && sameSides(question.used_formats, sides)) continue;
+      await saveQuestionUsage(question, { used, lastUsedOn, usedFormats: sides });
+      continue;
+    }
     if (question.type !== "fake_or_real") continue;
     const onNext = nextIds.has(question.id);
     const onPrevious = previousIds.has(question.id);
@@ -287,13 +334,70 @@ export async function generateFakeOrRealGame(value: unknown) {
   const held = new Set((existing?.items ?? []).map((item) => item.question_id).filter(Boolean));
   const items: StoredItem[] = [];
   const pickedIds = new Set<string>();
+  const players = await listActivePlayers();
+  const answers = await listTournamentQuizAnswers();
+  const sideUses = new Map<string, string[]>();
+  for (const game of games) {
+    if (existing && game.id === existing.id) continue;
+    for (const item of game.items) {
+      if (!item.question_id || !item.side) continue;
+      const sides = sideUses.get(item.question_id) ?? [];
+      if (!sides.includes(item.side)) sides.push(item.side);
+      sideUses.set(item.question_id, sides);
+    }
+  }
   for (const allocation of allocations) {
-    const pool = questions.filter(
+    const written = questions.filter(
       (question) =>
         question.type === "fake_or_real" && question.category_id === allocation.category_id && question.status === "active",
     );
-    if (pool.length === 0) throw new CatalogInputError(`${allocation.name} has no Fake or Real questions`);
-    const chosen = pickStatements(pool, allocation.count, held, pickedIds);
+    const templates = questions.filter(
+      (question) =>
+        question.type === "for_template" && question.category_id === allocation.category_id && question.status === "active",
+    );
+    if (written.length === 0 && templates.length === 0) {
+      throw new CatalogInputError(`${allocation.name} has no Fake or Real questions`);
+    }
+    if (templates.length > 0) {
+      const ordered = [
+        ...shuffle(templates.filter((question) => unusedSides(sideUses.get(question.id)).length > 0)),
+        ...shuffle(templates.filter((question) => unusedSides(sideUses.get(question.id)).length === 0)),
+      ];
+      let made = 0;
+      for (const question of ordered) {
+        if (made >= allocation.count) break;
+        if (pickedIds.has(question.id)) continue;
+        const open = unusedSides(sideUses.get(question.id));
+        const sides = shuffle(open.length > 0 ? open : (["fake", "real"] as ForSide[]));
+        let built = null;
+        let side: ForSide = sides[0] ?? "real";
+        for (const choice of sides) {
+          for (let attempt = 0; attempt < 6 && !built; attempt += 1) {
+            built = buildForStatement(question, players, answers, choice);
+          }
+          if (built) {
+            side = choice;
+            break;
+          }
+        }
+        if (!built) continue;
+        pickedIds.add(question.id);
+        items.push({
+          id: crypto.randomUUID(),
+          question_id: question.id,
+          title: built.title,
+          category_name: allocation.name,
+          side,
+          options: generatedOptions(side),
+        });
+        made += 1;
+      }
+      if (made < allocation.count) {
+        throw new CatalogInputError(`${allocation.name} does not have enough statements that can be answered from the saved data`);
+      }
+      continue;
+    }
+    const chosen = pickStatements(written, allocation.count, held, pickedIds);
     if (chosen.length < allocation.count) {
       throw new CatalogInputError(`${allocation.name} does not have enough Fake or Real questions`);
     }

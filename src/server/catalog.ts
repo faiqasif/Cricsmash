@@ -4,7 +4,7 @@ import { resolvePlayerMetric, slotFormats } from "@/server/quiz-metrics";
 
 const CATEGORIES = "categories";
 const QUESTIONS = "questions";
-const TYPES = ["player", "general", "tournament", "image", "recent_match", "famous_match", "guess_match", "fake_or_real"] as const;
+const TYPES = ["player", "general", "tournament", "image", "recent_match", "famous_match", "guess_match", "fake_or_real", "for_template"] as const;
 const GENERAL_NAME = "General Questions";
 const RECENT_NAME = "Recent Matches";
 const FAMOUS_NAME = "Famous Matches";
@@ -133,6 +133,23 @@ export async function quizCategories() {
   return categories.filter((item) => item.status === "active" && withTemplates.has(item.id));
 }
 
+export async function fakeOrRealCategories() {
+  const [categories, docs] = await Promise.all([
+    allCategories(),
+    queryDocuments(QUESTIONS, {
+      where: [{ field: "status", value: "active" }],
+      select: ["type", "category_id"],
+    }),
+  ]);
+  const withQuestions = new Set(
+    docs
+      .filter((item) => item.data.type === "fake_or_real" || item.data.type === "for_template")
+      .map((item) => item.data.category_id)
+      .filter((id): id is string => typeof id === "string"),
+  );
+  return categories.filter((item) => item.status === "active" && withQuestions.has(item.id));
+}
+
 export async function getCategory(id: string) {
   const snap = await getDocument(CATEGORIES, id);
   if (!snap) throw new CatalogNotFoundError("Category not found.");
@@ -241,6 +258,7 @@ function readQuestion(id: string, data: Record<string, unknown>): Question {
   let used = data.used === true;
   if (CHOICE_TYPES.has(type)) used = lastUsedOn === todayKey();
   else if (type === "player" && usedFormats) used = usedFormats.length > 0;
+  else if (type === "for_template") used = (usedFormats ?? []).includes("fake") && (usedFormats ?? []).includes("real");
   return {
     id,
     type,
@@ -266,7 +284,7 @@ function readQuestion(id: string, data: Record<string, unknown>): Question {
 }
 
 function readPlayerCountries(value: unknown, type: string) {
-  if (type !== "player" || value == null) return [];
+  if ((type !== "player" && type !== "for_template") || value == null) return [];
   if (!Array.isArray(value)) throw new CatalogInputError("Player countries must be a list");
   const seen = new Set<string>();
   const out: string[] = [];
@@ -412,6 +430,10 @@ async function buildQuestion(value: unknown, existing?: Question): Promise<Store
     if (new Set(keys).size !== 4) throw new CatalogInputError("Each option must be different");
     correct = typeof body.correct_option === "number" ? body.correct_option : Number.NaN;
     if (![1, 2, 3, 4].includes(correct)) throw new CatalogInputError("Correct option is required");
+  } else if (type === "for_template") {
+    option1 = null;
+    option2 = null;
+    correct = null;
   } else if (type === "fake_or_real") {
     const written = typeof body.correct_answer === "string" ? body.correct_answer.trim().toLowerCase() : "";
     const picked = body.correct_option === 1 || body.correct_option === 2
@@ -573,7 +595,11 @@ export async function setQuestionUsed(id: string, value: unknown) {
     ? body.used
       ? slotFormats(existing.title, resolvePlayerMetric(existing.title, existing.metric ?? ""))
       : []
-    : existing.used_formats ?? [];
+    : existing.type === "for_template"
+      ? body.used
+        ? ["fake", "real"]
+        : []
+      : existing.used_formats ?? [];
   const stored: StoredQuestion = {
     ...questionToStored(existing),
     used: body.used,

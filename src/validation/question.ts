@@ -88,6 +88,6 @@ export function questionPayloadFromValues(
     payload.option_4 = values.option_4.trim();
     payload.correct_option = Number.parseInt(values.correct_option, 10);
   }
-  if (type === "player") payload.player_countries = values.player_countries;
+  if (type === "player" || type === "for_template") payload.player_countries = values.player_countries;
   return payload;
 }

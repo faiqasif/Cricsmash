@@ -452,7 +452,7 @@ export function playerBirthYear(player: Player) {
   return Number.isInteger(year) && year > 1800 ? year : null;
 }
 
-function playerBirthValue(player: Player) {
+export function playerBirthValue(player: Player) {
   const raw = player.date_of_birth?.slice(0, 10) ?? "";
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? Date.parse(`${raw}T00:00:00Z`) : Number.NaN;
   if (!Number.isFinite(parsed)) return null;

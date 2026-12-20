@@ -8,7 +8,8 @@ export type QuestionType =
   | "recent_match"
   | "famous_match"
   | "guess_match"
-  | "fake_or_real";
+  | "fake_or_real"
+  | "for_template";
 export type QuestionStatus = "active" | "inactive";
 
 export type Category = {
@@ -46,6 +47,14 @@ export type FakeOrRealSectionType = keyof typeof FOR_CATEGORY_NAMES;
 
 export function fakeOrRealCategoryName(type: string) {
   return type in FOR_CATEGORY_NAMES ? FOR_CATEGORY_NAMES[type as FakeOrRealSectionType] : null;
+}
+
+export function isForTemplateCategory(name: string) {
+  return name.trim().toLowerCase().startsWith("fake or real ");
+}
+
+export function forTemplateCategories(categories: Category[]) {
+  return categories.filter((item) => isForTemplateCategory(item.name));
 }
 
 export const CHOICE_QUESTION_SECTIONS = {

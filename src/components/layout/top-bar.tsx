@@ -72,6 +72,7 @@ export function TopBar({ onMenuClick }: TopBarProps) {
   if (
     pathname === "/players" ||
     pathname === "/questions/player" ||
+    pathname === "/questions/fake-or-real-templates" ||
     pathname === "/questions/general" ||
     pathname === "/questions/tournament" ||
     pathname === "/questions/recent" ||

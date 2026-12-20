@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/lib/api";
-import { generateFakeOrRealGame } from "@/lib/fake-or-real-game";
-import { FOR_CATEGORY_NAMES, fetchAllCategories, fetchAllQuestions, type Category } from "@/lib/questions";
+import { fetchFakeOrRealCategories, generateFakeOrRealGame } from "@/lib/fake-or-real-game";
+import { FOR_CATEGORY_NAMES, type Category } from "@/lib/questions";
+import { FOR_TEMPLATE_CATEGORIES } from "@/lib/for-templates";
 
 function todayISO() {
   const now = new Date();
@@ -13,6 +14,7 @@ function todayISO() {
 }
 
 const CATEGORY_ORDER = [
+  ...FOR_TEMPLATE_CATEGORIES,
   FOR_CATEGORY_NAMES.general,
   FOR_CATEGORY_NAMES.recent_match,
   FOR_CATEGORY_NAMES.famous_match,
@@ -42,11 +44,9 @@ export function FakeOrRealGenerateForm({ initialDate, lockDate = false }: FakeOr
   }, [counts, selectedIds]);
 
   useEffect(() => {
-    Promise.all([fetchAllCategories(), fetchAllQuestions({ type: "fake_or_real", status: "active" })])
-      .then(([all, statements]) => {
-        const withStatements = new Set(statements.map((item) => item.category_id));
+    fetchFakeOrRealCategories()
+      .then((all) => {
         const items = all
-          .filter((item) => item.status === "active" && withStatements.has(item.id))
           .sort((a, b) => {
             const aIndex = CATEGORY_ORDER.findIndex((name) => name.toLowerCase() === a.name.trim().toLowerCase());
             const bIndex = CATEGORY_ORDER.findIndex((name) => name.toLowerCase() === b.name.trim().toLowerCase());
@@ -136,7 +136,7 @@ export function FakeOrRealGenerateForm({ initialDate, lockDate = false }: FakeOr
       <div className="mt-6">
         <p className="text-sm font-medium text-white">Categories</p>
         <p className="mt-1 text-sm text-zinc-500">
-          Select one or more, then set the question count for each. Unused statements are picked first. Categories with no Fake or Real questions are hidden.
+          Select one or more, then set the question count for each. Template answers are filled when the game is generated. A template can be used once as Fake and once as Real. Categories with no statements are hidden.
         </p>
       </div>
       {categories.length === 0 ? (

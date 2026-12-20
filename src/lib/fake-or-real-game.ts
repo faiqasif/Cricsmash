@@ -62,6 +62,11 @@ export function listFakeOrRealGames(params: {
   return api<FakeOrRealListResponse>(`/api/v1/fake-or-real?${query.toString()}`);
 }
 
+export async function fetchFakeOrRealCategories() {
+  const data = await api<{ items: import("@/lib/questions").Category[] }>("/api/v1/fake-or-real/categories");
+  return data.items;
+}
+
 export function getTodayFakeOrRealGame() {
   return api<FakeOrRealGame>("/api/v1/fake-or-real/today");
 }

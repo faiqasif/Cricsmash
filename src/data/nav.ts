@@ -34,6 +34,7 @@ export const navItems: NavItem[] = [
   { label: "Players", href: "/players", icon: UserRound },
   { label: "Version Numbers", href: "/player-versions", icon: Hash },
   { label: "Player Questions", href: "/questions/player", icon: HelpCircle },
+  { label: "FoR Templates", href: "/questions/fake-or-real-templates", icon: HelpCircle },
   { label: "Tournament", href: "/tournaments", icon: Trophy },
   { label: "General Questions", href: "/questions/general", icon: FileQuestion },
   { label: "Recent Matches", href: "/questions/recent", icon: History },

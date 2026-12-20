@@ -10,7 +10,7 @@ import { StatusCard, TournamentQuestionFields } from "@/components/questions/tou
 import { PlayerCountriesField } from "@/components/questions/player-countries-field";
 import { PlayerQuestionTitle } from "@/components/questions/player-question-title";
 import { api, ApiError } from "@/lib/api";
-import { choiceQuestionSection, isQuizTournamentCategory, tournamentQuestionCategories, type Category, type Question, type QuestionType } from "@/lib/questions";
+import { choiceQuestionSection, forTemplateCategories, isQuizTournamentCategory, tournamentQuestionCategories, type Category, type Question, type QuestionType } from "@/lib/questions";
 import {
   questionInitialValues,
   questionPayloadFromValues,
@@ -39,8 +39,9 @@ export function QuestionForm({ question, categories, type = "player" }: Question
   const isChoice = Boolean(choiceSection);
   const isTournament = type === "tournament";
   const isPlayer = type === "player";
-  const tournamentCategories = isTournament ? tournamentQuestionCategories(categories) : categories;
-  const listHref = choiceSection?.path ?? (type === "tournament" ? "/questions/tournament" : "/questions/player");
+  const isTemplate = type === "for_template";
+  const tournamentCategories = isTournament ? tournamentQuestionCategories(categories) : isTemplate ? forTemplateCategories(categories) : categories;
+  const listHref = choiceSection?.path ?? (type === "tournament" ? "/questions/tournament" : isTemplate ? "/questions/fake-or-real-templates" : "/questions/player");
 
   const formik = useFormik<QuestionFormValues>({
     initialValues: questionInitialValues(question),
@@ -133,7 +134,26 @@ export function QuestionForm({ question, categories, type = "player" }: Question
         ) : (
           <>
             <div className="mt-8">
-              {isPlayer ? (
+              {isPlayer || isTemplate ? (
+                isTemplate ? (
+                  <label className="block">
+                    <span className={labelClass}>
+                      Statement template<span className="text-red-400">*</span>
+                    </span>
+                    <p className="mb-3 text-sm text-zinc-500">
+                      The Fake or Real answer is filled in when a game is generated. Use tokens such as {"{Player A}"}, {"{player_name}"}, {"{format}"}, {"{number}"}, and {"{tournament_name}"}.
+                    </p>
+                    <textarea
+                      name="title"
+                      rows={4}
+                      value={formik.values.title}
+                      onChange={formik.handleChange}
+                      onBlur={formik.handleBlur}
+                      className={`${inputClass} resize-none ${fieldError("title") ? "border-red-500/50" : "border-white/8"}`}
+                    />
+                    <ErrorText message={fieldError("title")} />
+                  </label>
+                ) : (
                 <PlayerQuestionTitle
                   title={formik.values.title}
                   error={fieldError("title")}
@@ -141,6 +161,7 @@ export function QuestionForm({ question, categories, type = "player" }: Question
                   onBlur={formik.handleBlur}
                   onTitleChange={(title) => void formik.setFieldValue("title", title)}
                 />
+                )
               ) : (
                 <label className="block">
                   <span className={labelClass}>
@@ -263,7 +284,7 @@ export function QuestionForm({ question, categories, type = "player" }: Question
               )}
             </div>
 
-            {isPlayer ? (
+            {isPlayer || isTemplate ? (
               <div className="mt-8">
                 <PlayerCountriesField
                   value={formik.values.player_countries}
