@@ -15,6 +15,8 @@ export type TournamentAnswerFormValues = {
   option_3: string;
   option_4: string;
   correct_option: string;
+  used: boolean;
+  last_used_on: string;
 };
 
 export type TournamentFormValues = {
@@ -153,6 +155,8 @@ export function tournamentInitialValues(
       option_3: existing?.option_3 ?? "",
       option_4: existing?.option_4 ?? "",
       correct_option: existing?.correct_option != null ? String(existing.correct_option) : "",
+      used: Boolean(existing?.used || existing?.last_used_on),
+      last_used_on: existing?.last_used_on ?? "",
     });
   }
 
@@ -172,6 +176,8 @@ export function tournamentInitialValues(
       option_3: item.option_3,
       option_4: item.option_4,
       correct_option: String(item.correct_option),
+      used: Boolean(item.used || item.last_used_on),
+      last_used_on: item.last_used_on ?? "",
     });
   }
 

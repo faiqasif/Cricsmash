@@ -1,5 +1,6 @@
 import { deleteDocument, getDocument, listDocuments, setDocument } from "@/lib/firebase";
 import type { Tournament, TournamentAnswer, TournamentListItem, TournamentListResponse } from "@/lib/tournaments";
+import { fillTournamentTitle } from "@/lib/questions";
 import { allCategories, allQuestions, createQuestion, deleteQuestion, getQuestion } from "@/server/catalog";
 import { CatalogConflictError, CatalogInputError, CatalogNotFoundError } from "@/server/catalog";
 
@@ -26,6 +27,7 @@ type StoredTournament = {
   answers: StoredAnswer[];
   created_at: string;
   updated_at: string;
+  used_reset_at: string | null;
 };
 
 function asRecord(value: unknown, message: string) {
@@ -68,7 +70,75 @@ function readTournament(id: string, data: Record<string, unknown>): StoredTourna
     answers,
     created_at: typeof data.created_at === "string" ? data.created_at : "",
     updated_at: typeof data.updated_at === "string" ? data.updated_at : "",
+    used_reset_at: typeof data.used_reset_at === "string" ? data.used_reset_at : null,
   };
+}
+
+function storedTournament(tournament: StoredTournament): Record<string, unknown> {
+  const data: Record<string, unknown> = {
+    name: tournament.name,
+    answers: tournament.answers,
+    created_at: tournament.created_at,
+    updated_at: tournament.updated_at,
+  };
+  if (tournament.used_reset_at) data.used_reset_at = tournament.used_reset_at;
+  return data;
+}
+
+type QuizUse = { quizDate: string; createdAt: string };
+
+function titleUseKey(tournamentName: string, title: string) {
+  return `${tournamentName.trim().toLowerCase()}::${title.trim().toLowerCase()}`;
+}
+
+function rememberUse(uses: Map<string, QuizUse>, key: string, use: QuizUse) {
+  if (!key) return;
+  const previous = uses.get(key);
+  if (!previous || use.quizDate > previous.quizDate) uses.set(key, use);
+}
+
+async function quizUsesAfterReset() {
+  const docs = await listDocuments("dailyQuizzes");
+  const uses = new Map<string, QuizUse>();
+  for (const doc of docs) {
+    const quizDate = typeof doc.data.quiz_date === "string" ? doc.data.quiz_date : "";
+    const createdAt = typeof doc.data.created_at === "string" ? doc.data.created_at : quizDate;
+    const items = Array.isArray(doc.data.items) ? doc.data.items : [];
+    if (!quizDate) continue;
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const row = item as Record<string, unknown>;
+      const questionId = typeof row.question_id === "string" ? row.question_id : "";
+      const tournamentItem = row.kind === "tournament" || row.metric === "tournament";
+      if (!tournamentItem) continue;
+      const use = { quizDate, createdAt };
+      rememberUse(uses, questionId, use);
+      const tournamentName = typeof row.country === "string" ? row.country : "";
+      const title = typeof row.title === "string" ? row.title : "";
+      if (tournamentName && title) rememberUse(uses, titleUseKey(tournamentName, title), use);
+    }
+  }
+  return uses;
+}
+
+async function syncTournamentUsage(
+  tournament: StoredTournament & { id: string },
+  uses: Map<string, QuizUse>,
+) {
+  let changed = false;
+  const answers = tournament.answers.map((answer) => {
+    if (answer.used || answer.last_used_on) return answer;
+    const filled = fillTournamentTitle(answer.question_title, tournament.name);
+    const use = uses.get(answer.question_id) ?? uses.get(titleUseKey(tournament.name, filled));
+    if (!use) return answer;
+    if (tournament.used_reset_at && use.createdAt <= tournament.used_reset_at) return answer;
+    changed = true;
+    return { ...answer, used: true, last_used_on: use.quizDate };
+  });
+  if (!changed) return tournament;
+  const next = { ...tournament, answers, updated_at: new Date().toISOString() };
+  await setDocument(COLLECTION, tournament.id, storedTournament(next));
+  return next;
 }
 
 function counts(answers: StoredAnswer[]) {
@@ -95,9 +165,13 @@ function toTournament(tournament: StoredTournament & { id: string }): Tournament
 
 async function allTournaments() {
   const docs = await listDocuments(COLLECTION);
-  return docs
+  const tournaments = docs
     .map((item) => readTournament(item.id, item.data))
     .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+  const uses = await quizUsesAfterReset();
+  const synced = [];
+  for (const tournament of tournaments) synced.push(await syncTournamentUsage(tournament, uses));
+  return synced;
 }
 
 function optionsFrom(row: Record<string, unknown>, index: number) {
@@ -224,7 +298,8 @@ export async function listTournaments(input: { q: string; used: string; page: nu
 export async function getTournament(id: string) {
   const snap = await getDocument(COLLECTION, id);
   if (!snap) throw new CatalogNotFoundError("Tournament not found.");
-  return toTournament(readTournament(snap.id, snap.data));
+  const uses = await quizUsesAfterReset();
+  return toTournament(await syncTournamentUsage(readTournament(snap.id, snap.data), uses));
 }
 
 export async function createTournament(value: unknown) {
@@ -235,8 +310,8 @@ export async function createTournament(value: unknown) {
     throw new CatalogConflictError("A tournament with this name already exists");
   }
   const now = new Date().toISOString();
-  const stored: StoredTournament = { name: built.name, answers: built.answers, created_at: now, updated_at: now };
-  await setDocument(COLLECTION, id, stored);
+  const stored: StoredTournament = { name: built.name, answers: built.answers, created_at: now, updated_at: now, used_reset_at: null };
+  await setDocument(COLLECTION, id, storedTournament(stored));
   return toTournament({ ...stored, id });
 }
 
@@ -254,8 +329,9 @@ export async function updateTournament(id: string, value: unknown) {
     answers: built.answers,
     created_at: current.created_at,
     updated_at: new Date().toISOString(),
+    used_reset_at: current.used_reset_at,
   };
-  await setDocument(COLLECTION, id, stored);
+  await setDocument(COLLECTION, id, storedTournament(stored));
   return toTournament({ ...stored, id });
 }
 
@@ -319,8 +395,9 @@ export async function importTournamentQuestions(id: string, value: unknown) {
     answers,
     created_at: current.created_at,
     updated_at: new Date().toISOString(),
+    used_reset_at: current.used_reset_at,
   };
-  if (saved.length) await setDocument(COLLECTION, id, stored);
+  if (saved.length) await setDocument(COLLECTION, id, storedTournament(stored));
   return { saved, failed, tournament: toTournament({ ...stored, id }) };
 }
 
@@ -371,12 +448,17 @@ export async function saveTournamentAnswerDates(updates: { tournamentId: string;
       const lastUsedOn = answers.get(answer.id) ?? null;
       return { ...answer, last_used_on: lastUsedOn, used: Boolean(lastUsedOn) };
     });
-    await setDocument(COLLECTION, id, {
-      name: tournament.name,
-      answers: next,
-      created_at: tournament.created_at,
-      updated_at: new Date().toISOString(),
-    });
+    await setDocument(
+      COLLECTION,
+      id,
+      storedTournament({
+        name: tournament.name,
+        answers: next,
+        created_at: tournament.created_at,
+        updated_at: new Date().toISOString(),
+        used_reset_at: tournament.used_reset_at,
+      }),
+    );
   }
 }
 
@@ -385,8 +467,17 @@ export async function resetTournamentUsed() {
   for (const tournament of tournaments) {
     if (!tournament.answers.some((item) => item.used || item.last_used_on)) continue;
     const answers = tournament.answers.map((item) => ({ ...item, used: false, last_used_on: null }));
-    const { id, ...data } = tournament;
-    await setDocument(COLLECTION, id, { ...data, answers, updated_at: new Date().toISOString() });
+    await setDocument(
+      COLLECTION,
+      tournament.id,
+      storedTournament({
+        name: tournament.name,
+        answers,
+        created_at: tournament.created_at,
+        updated_at: new Date().toISOString(),
+        used_reset_at: new Date().toISOString(),
+      }),
+    );
   }
   return { reset: true };
 }

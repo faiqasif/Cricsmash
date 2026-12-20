@@ -503,7 +503,7 @@ export function PlayerForm({ player, onBatchSave, onBatchClose }: PlayerFormProp
                 onBlur={formik.handleBlur}
               />
             ))}
-            {formik.values.role === "batsman" ? (
+            {formik.values.role === "batsman" || formik.values.role === "wicketkeeper" ? (
               <FormatStatRow
                 row={WICKETS_ROW}
                 formats={formats}

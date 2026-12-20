@@ -278,6 +278,13 @@ export function TournamentForm({ templates, tournament }: TournamentFormProps) {
                 <div key={answer.client_id || answer.question_id} className="mt-8 rounded-2xl border border-white/8 bg-[#121218] px-5 py-5">
                   <div className="flex items-start gap-3">
                     <h2 className="text-lg font-semibold text-white">Question {visibleIndex + 1}</h2>
+                    <span
+                      className={`mt-1 rounded-full px-3 py-1 text-xs font-medium ${
+                        answer.used ? "bg-green/15 text-green" : "bg-white/8 text-zinc-400"
+                      }`}
+                    >
+                      Used: {answer.used ? "Yes" : "No"}
+                    </span>
                     <button
                       type="button"
                       aria-label={`Delete ${answer.title}`}

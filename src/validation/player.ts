@@ -151,7 +151,8 @@ export function showsHundreds(role: string) {
 }
 
 export function showsWickets(role: string) {
-  return showsBowling(role) || role.trim().toLowerCase() === "batsman";
+  const value = role.trim().toLowerCase();
+  return showsBowling(role) || value === "batsman" || value === "wicketkeeper";
 }
 
 export const BATTING_KEYS: (keyof FormatStats)[] = [
