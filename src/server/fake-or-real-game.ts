@@ -90,6 +90,7 @@ function readItem(value: unknown): StoredItem | null {
     question_id: typeof row.question_id === "string" ? row.question_id : "",
     title: typeof row.title === "string" ? row.title : "",
     category_name: typeof row.category_name === "string" ? row.category_name : undefined,
+    answer: typeof row.answer === "string" ? row.answer : "",
     options: readOptions(row.options),
     side: row.side === "fake" || row.side === "real" ? row.side : undefined,
   };
@@ -387,6 +388,7 @@ export async function generateFakeOrRealGame(value: unknown) {
           question_id: question.id,
           title: built.title,
           category_name: allocation.name,
+          answer: built.answer,
           side,
           options: generatedOptions(side),
         });
@@ -408,6 +410,7 @@ export async function generateFakeOrRealGame(value: unknown) {
         question_id: question.id,
         title: question.title,
         category_name: allocation.name,
+        answer: "",
         options: statementOptions(question),
       });
     }
@@ -474,6 +477,7 @@ export async function answerFakeOrRealItem(itemId: string, value: unknown): Prom
       correct: Boolean(selected?.correct),
       selected_option: selected?.option,
       correct_option: correct?.option,
+      answer: item.answer || undefined,
     };
   }
   throw new CatalogNotFoundError("Fake or Real question not found.");

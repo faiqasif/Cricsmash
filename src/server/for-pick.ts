@@ -17,6 +17,7 @@ export type ForSide = "fake" | "real";
 export type BuiltForStatement = {
   title: string;
   side: ForSide;
+  answer: string;
 };
 
 const TEAMS = [
@@ -236,11 +237,17 @@ function buildComparison(question: Question, players: Player[], side: ForSide): 
           const leftWins = spec.lowerWins ? leftValue < rightValue : leftValue > rightValue;
           const playerA = side === "real" ? (leftWins ? left : right) : leftWins ? right : left;
           const playerB = playerA.id === left.id ? right : left;
+          const playerAValue = playerA.id === left.id ? leftValue : rightValue;
+          const playerBValue = playerB.id === left.id ? leftValue : rightValue;
           const title = fill(fillKnown(question.title, format, country, ""), {
             "{Player A}": playerA.name,
             "{Player B}": playerB.name,
           });
-          return { title, side };
+          return {
+            title,
+            side,
+            answer: `${playerA.name}: ${compareAnswer(playerA, playerAValue, question.title)}; ${playerB.name}: ${compareAnswer(playerB, playerBValue, question.title)}`,
+          };
         }
       }
     }
@@ -312,6 +319,21 @@ function fakeText(actual: string, choices: string[]) {
   return options[0] ?? "";
 }
 
+function statAnswer(metric: string, value: number) {
+  if (metric === METRIC.debutMin || metric === METRIC.lastMatchYear || metric === METRIC.debutAge) {
+    return String(Math.round(value));
+  }
+  return formatPlayerStatAnswer(metric, value);
+}
+
+function compareAnswer(player: Player, value: number, title: string) {
+  const text = title.toLowerCase();
+  if (text.includes("is older") || text.includes("is younger")) {
+    return player.date_of_birth?.slice(0, 10) || formatQuizNumber(value);
+  }
+  return formatQuizNumber(value);
+}
+
 function buildNamedStat(question: Question, players: Player[], side: ForSide): BuiltForStatement | null {
   const metric = statMetric(question.title);
   if (!metric) return null;
@@ -347,6 +369,7 @@ function buildNamedStat(question: Question, players: Player[], side: ForSide): B
           if (!shown || (side === "fake" && shown.toLowerCase() === actual.toLowerCase())) continue;
           return {
             side,
+            answer: actual,
             title: fill(base, {
               "{team}": shown,
               "{bowler_name}": shown,
@@ -383,7 +406,7 @@ function buildNamedStat(question: Question, players: Player[], side: ForSide): B
             .replace(/\btitles\b/, "title")
             .replace(/\bruns\b/, "run");
         }
-        return { side, title };
+        return { side, title, answer: statAnswer(metric, value) };
       }
     }
   }
@@ -398,7 +421,11 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
     const wantCaptain = side === "real";
     const player = shuffle(pool).find((item) => item.captained_international === wantCaptain);
     if (!player) return null;
-    return { side, title: question.title.split("{Player A}").join(player.name) };
+    return {
+      side,
+      title: question.title.split("{Player A}").join(player.name),
+      answer: player.captained_international ? "Yes" : "No",
+    };
   }
 
   if (text.includes("dismissed him more times than any other bowler")) {
@@ -408,7 +435,11 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
     const actual = batter.most_dismissals_against_bowler.trim();
     const bowler = side === "real" ? actual : fakeText(actual, players.filter((player) => BOWLER_ROLES.includes(player.role.trim().toLowerCase())).map((player) => player.name));
     if (!bowler) return null;
-    return { side, title: fill(question.title, { "{batter_name}": batter.name, "{bowler_name}": bowler }) };
+    return {
+      side,
+      title: fill(question.title, { "{batter_name}": batter.name, "{bowler_name}": bowler }),
+      answer: actual,
+    };
   }
 
   if (text.includes("same year as")) {
@@ -419,9 +450,12 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
       const other = shuffle(pool).find((player) => player.id !== subject.id && playerDebutYear(player, "odi") != null && playerDebutYear(player, "odi") !== year);
       const playerA = side === "real" ? match : other;
       if (!playerA) continue;
+      const otherYear = playerDebutYear(playerA, "odi");
+      if (otherYear == null) continue;
       return {
         side,
         title: fill(question.title, { "{Player A}": playerA.name, "{player_name}": subject.name, "{year}": String(year) }),
+        answer: `${subject.name}: ${year}; ${playerA.name}: ${otherYear}`,
       };
     }
     return null;
@@ -441,11 +475,14 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
           return side === "real" ? (after ? subjectIsAfter : !subjectIsAfter) : after ? !subjectIsAfter : subjectIsAfter;
         });
         if (!rival) continue;
+        const rivalYear = playerDebutYear(rival, format);
+        if (rivalYear == null) continue;
         return {
           side,
           title: fill(fillKnown(question.title, format, "", subject.name), {
             "{Player A}": rival.name,
           }),
+          answer: `${subject.name}: ${year}; ${rival.name}: ${rivalYear}`,
         };
       }
     }
@@ -459,7 +496,11 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
       const actual = playerStatText(player, format, METRIC.debutTeam);
       const team = side === "real" ? actual : fakeText(actual, TEAMS.filter((name) => name.toLowerCase() !== player.country.trim().toLowerCase()));
       if (!team) continue;
-      return { side, title: fill(fillKnown(question.title, format, "", ""), { "{Player A}": player.name, "{team}": team }) };
+      return {
+        side,
+        title: fill(fillKnown(question.title, format, "", ""), { "{Player A}": player.name, "{team}": team }),
+        answer: actual,
+      };
     }
     return null;
   }
@@ -473,6 +514,7 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
       return {
         side,
         title: fill(fillKnown(question.title, format, "", ""), { "{Player A}": player.name, "{year}": String(shown) }),
+        answer: String(year),
       };
     }
   }
@@ -560,12 +602,13 @@ function buildTournament(question: Question, answers: TournamentQuizAnswer[], si
     const parts = answer.questionTitle.match(rule.match);
     if (!parts) continue;
     if (side === "real" && !usableAnswer(answer)) continue;
-    const shown = side === "real" ? correctAnswer(answer) : shuffle(wrongAnswers(answer))[0];
-    if (!shown) continue;
+    const real = correctAnswer(answer);
+    const shown = side === "real" ? real : shuffle(wrongAnswers(answer))[0];
+    if (!shown || !real) continue;
     if (question.title.includes("most hundreds") && side === "real" && /^0\b/.test(shown)) continue;
     const title = rule.build(parts, answer, shown);
     if (!title) continue;
-    return { title, side };
+    return { title, side, answer: real };
   }
   return null;
 }

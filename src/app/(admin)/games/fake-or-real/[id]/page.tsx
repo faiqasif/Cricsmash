@@ -134,6 +134,11 @@ export default function FakeOrRealDetailPage() {
                   ) : null}
                 </div>
                 <p className="text-base font-medium text-white">{item.title}</p>
+                {item.answer ? (
+                  <p className="mt-2 text-sm text-zinc-400">
+                    Real stat: <span className="text-zinc-200">{item.answer}</span>
+                  </p>
+                ) : null}
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {item.options.map((option, optionIndex) => (
                     <div

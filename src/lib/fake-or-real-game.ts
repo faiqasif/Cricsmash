@@ -13,6 +13,7 @@ export type FakeOrRealItem = {
   id: string;
   title: string;
   category_name?: string;
+  answer: string;
   options: FakeOrRealOption[];
 };
 
@@ -44,6 +45,7 @@ export type FakeOrRealAnswer = {
   correct: boolean;
   selected_option?: number;
   correct_option?: number;
+  answer?: string;
 };
 
 export function listFakeOrRealGames(params: {
