@@ -136,7 +136,8 @@ export function QuestionForm({ question, categories, type = "player" }: Question
             <div className="mt-8">
               {isPlayer || isTemplate ? (
                 isTemplate ? (
-                  <label className="block">
+                  <div>
+                    <label className="block">
                     <span className={labelClass}>
                       Statement template<span className="text-red-400">*</span>
                     </span>
@@ -152,7 +153,43 @@ export function QuestionForm({ question, categories, type = "player" }: Question
                       className={`${inputClass} resize-none ${fieldError("title") ? "border-red-500/50" : "border-white/8"}`}
                     />
                     <ErrorText message={fieldError("title")} />
-                  </label>
+                    </label>
+                    <label className="mt-6 flex cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        name="use_answer_statement"
+                        checked={formik.values.use_answer_statement}
+                        onChange={(event) => void formik.setFieldValue("use_answer_statement", event.target.checked)}
+                        className="mt-1 size-4 shrink-0 accent-[var(--purple)]"
+                      />
+                      <span>
+                        <span className={labelClass}>Use an answer statement</span>
+                        <span className="block text-sm text-zinc-500">
+                          Optional. Turn this on to write the real-stat answer that is saved with each generated statement.
+                        </span>
+                      </span>
+                    </label>
+                    {formik.values.use_answer_statement ? (
+                      <label className="mt-4 block">
+                        <span className={labelClass}>
+                          Answer statement<span className="text-red-400">*</span>
+                        </span>
+                        <p className="mb-3 text-sm text-zinc-500">
+                          Edit this statement at any time. When a game is generated, the same tokens are filled with the real values, even if the statement shown to the player is Fake. Use the statement tokens, plus {"{stat_a}"} and {"{stat_b}"} for each player in a comparison.
+                        </p>
+                        <textarea
+                          name="answer_template"
+                          rows={4}
+                          value={formik.values.answer_template}
+                          onChange={formik.handleChange}
+                          onBlur={formik.handleBlur}
+                          placeholder="e.g. {player_name}'s highest individual score in {format} is {number}."
+                          className={`${inputClass} resize-none ${fieldError("answer_template") ? "border-red-500/50" : "border-white/8"}`}
+                        />
+                        <ErrorText message={fieldError("answer_template")} />
+                      </label>
+                    ) : null}
+                  </div>
                 ) : (
                 <PlayerQuestionTitle
                   title={formik.values.title}

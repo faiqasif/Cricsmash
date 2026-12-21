@@ -18,6 +18,10 @@ export type BuiltForStatement = {
   title: string;
   side: ForSide;
   answer: string;
+  format: string;
+  country: string;
+  playerName: string;
+  values: Record<string, string>;
 };
 
 const TEAMS = [
@@ -243,10 +247,23 @@ function buildComparison(question: Question, players: Player[], side: ForSide): 
             "{Player A}": playerA.name,
             "{Player B}": playerB.name,
           });
+          const statA = compareAnswer(playerA, playerAValue, question.title);
+          const statB = compareAnswer(playerB, playerBValue, question.title);
+          const answer = `${playerA.name}: ${statA}; ${playerB.name}: ${statB}`;
           return {
             title,
             side,
-            answer: `${playerA.name}: ${compareAnswer(playerA, playerAValue, question.title)}; ${playerB.name}: ${compareAnswer(playerB, playerBValue, question.title)}`,
+            answer,
+            format,
+            country,
+            playerName: "",
+            values: {
+              "{Player A}": playerA.name,
+              "{Player B}": playerB.name,
+              "{stat_a}": statA,
+              "{stat_b}": statB,
+              "{answer}": answer,
+            },
           };
         }
       }
@@ -334,6 +351,55 @@ function compareAnswer(player: Player, value: number, title: string) {
   return formatQuizNumber(value);
 }
 
+function singularStat(title: string, value: string) {
+  if (Math.round(Number(value)) !== 1) return title;
+  return title
+    .replace(/\bmatches\b/, "match")
+    .replace(/\bcenturies\b/, "century")
+    .replace(/\bhundreds\b/, "hundred")
+    .replace(/\bfifties\b/, "fifty")
+    .replace(/\bsixes\b/, "six")
+    .replace(/\bwickets\b/, "wicket")
+    .replace(/\bawards\b/, "award")
+    .replace(/\bhauls\b/, "haul")
+    .replace(/\btitles\b/, "title")
+    .replace(/\bruns\b/, "run");
+}
+
+export function fillAnswerStatement(template: string, built: BuiltForStatement) {
+  const trimmed = template.trim();
+  if (!trimmed) return built.answer;
+  const filled = fill(fillKnown(trimmed, built.format, built.country, built.playerName), {
+    ...built.values,
+    "{answer}": built.answer,
+  });
+  return singularStat(filled, built.values["{number}"] ?? "");
+}
+
+function tournamentValues(template: string, parts: RegExpMatchArray, real: string) {
+  const values: Record<string, string> = { "{answer}": real };
+  const tournament = parts[parts.length - 1] ?? "";
+  if (template.includes("{tournament_name}")) values["{tournament_name}"] = tournament;
+  if (template.includes("{team}")) values["{team}"] = real;
+  if (template.includes("{player_name}")) values["{player_name}"] = real;
+  if (template.includes("{country}")) values["{country}"] = real;
+  if (template.includes("{stadium}")) values["{stadium}"] = real;
+  if (template.includes("{number}")) values["{number}"] = real.match(/won by (.+)$/i)?.[1] ?? real;
+  if (template.includes("{Team A}") || template.includes("{Team B}")) {
+    if (template.includes("faced {Team B}")) {
+      values["{Team A}"] = parts[1] ?? "";
+      values["{Team B}"] = real;
+    } else if (template.includes("won the match between")) {
+      values["{Team A}"] = real;
+      values["{Team B}"] = real === parts[1] ? (parts[2] ?? "") : (parts[1] ?? "");
+    } else {
+      values["{Team A}"] = parts[1] ?? "";
+      values["{Team B}"] = parts[2] ?? "";
+    }
+  }
+  return values;
+}
+
 function buildNamedStat(question: Question, players: Player[], side: ForSide): BuiltForStatement | null {
   const metric = statMetric(question.title);
   if (!metric) return null;
@@ -370,6 +436,18 @@ function buildNamedStat(question: Question, players: Player[], side: ForSide): B
           return {
             side,
             answer: actual,
+            format,
+            country,
+            playerName: player.name,
+            values: {
+              "{player_name}": player.name,
+              "{team}": actual,
+              "{bowler_name}": actual,
+              "{batter_name}": actual,
+              "{position}": actual,
+              "{figures}": actual,
+              "{answer}": actual,
+            },
             title: fill(base, {
               "{team}": shown,
               "{bowler_name}": shown,
@@ -406,7 +484,22 @@ function buildNamedStat(question: Question, players: Player[], side: ForSide): B
             .replace(/\btitles\b/, "title")
             .replace(/\bruns\b/, "run");
         }
-        return { side, title, answer: statAnswer(metric, value) };
+        const real = statAnswer(metric, value);
+        return {
+          side,
+          title,
+          answer: real,
+          format,
+          country,
+          playerName: player.name,
+          values: {
+            "{player_name}": player.name,
+            "{number}": real,
+            "{year}": metric === METRIC.debutMin || metric === METRIC.lastMatchYear ? real : "",
+            "{age}": metric === METRIC.debutAge ? real : "",
+            "{answer}": real,
+          },
+        };
       }
     }
   }
@@ -421,10 +514,15 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
     const wantCaptain = side === "real";
     const player = shuffle(pool).find((item) => item.captained_international === wantCaptain);
     if (!player) return null;
+    const answer = player.captained_international ? "Yes" : "No";
     return {
       side,
       title: question.title.split("{Player A}").join(player.name),
-      answer: player.captained_international ? "Yes" : "No",
+      answer,
+      format: "",
+      country: "",
+      playerName: player.name,
+      values: { "{Player A}": player.name, "{answer}": answer },
     };
   }
 
@@ -439,6 +537,10 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
       side,
       title: fill(question.title, { "{batter_name}": batter.name, "{bowler_name}": bowler }),
       answer: actual,
+      format: "",
+      country: "",
+      playerName: "",
+      values: { "{batter_name}": batter.name, "{bowler_name}": actual, "{answer}": actual },
     };
   }
 
@@ -452,10 +554,22 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
       if (!playerA) continue;
       const otherYear = playerDebutYear(playerA, "odi");
       if (otherYear == null) continue;
+      const answer = `${subject.name}: ${year}; ${playerA.name}: ${otherYear}`;
       return {
         side,
         title: fill(question.title, { "{Player A}": playerA.name, "{player_name}": subject.name, "{year}": String(year) }),
-        answer: `${subject.name}: ${year}; ${playerA.name}: ${otherYear}`,
+        answer,
+        format: "odi",
+        country: "",
+        playerName: subject.name,
+        values: {
+          "{Player A}": playerA.name,
+          "{player_name}": subject.name,
+          "{year}": String(year),
+          "{stat_a}": String(otherYear),
+          "{stat_b}": String(year),
+          "{answer}": answer,
+        },
       };
     }
     return null;
@@ -477,12 +591,23 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
         if (!rival) continue;
         const rivalYear = playerDebutYear(rival, format);
         if (rivalYear == null) continue;
+        const answer = `${subject.name}: ${year}; ${rival.name}: ${rivalYear}`;
         return {
           side,
           title: fill(fillKnown(question.title, format, "", subject.name), {
             "{Player A}": rival.name,
           }),
-          answer: `${subject.name}: ${year}; ${rival.name}: ${rivalYear}`,
+          answer,
+          format,
+          country: "",
+          playerName: subject.name,
+          values: {
+            "{Player A}": rival.name,
+            "{player_name}": subject.name,
+            "{stat_a}": String(rivalYear),
+            "{stat_b}": String(year),
+            "{answer}": answer,
+          },
         };
       }
     }
@@ -500,6 +625,10 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
         side,
         title: fill(fillKnown(question.title, format, "", ""), { "{Player A}": player.name, "{team}": team }),
         answer: actual,
+        format,
+        country: "",
+        playerName: player.name,
+        values: { "{Player A}": player.name, "{player_name}": player.name, "{team}": actual, "{answer}": actual },
       };
     }
     return null;
@@ -515,6 +644,10 @@ function buildSpecial(question: Question, players: Player[], side: ForSide): Bui
         side,
         title: fill(fillKnown(question.title, format, "", ""), { "{Player A}": player.name, "{year}": String(shown) }),
         answer: String(year),
+        format,
+        country: "",
+        playerName: player.name,
+        values: { "{Player A}": player.name, "{player_name}": player.name, "{year}": String(year), "{answer}": String(year) },
       };
     }
   }
@@ -608,7 +741,15 @@ function buildTournament(question: Question, answers: TournamentQuizAnswer[], si
     if (question.title.includes("most hundreds") && side === "real" && /^0\b/.test(shown)) continue;
     const title = rule.build(parts, answer, shown);
     if (!title) continue;
-    return { title, side, answer: real };
+    return {
+      title,
+      side,
+      answer: real,
+      format: "",
+      country: "",
+      playerName: "",
+      values: tournamentValues(question.use_answer_statement ? (question.answer_template ?? "") : "", parts, real),
+    };
   }
   return null;
 }

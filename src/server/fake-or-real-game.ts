@@ -11,7 +11,7 @@ import { allQuestions, CatalogInputError, CatalogNotFoundError, getCategory, sav
 import type { Question } from "@/lib/questions";
 import { listActivePlayers } from "@/server/players";
 import { listTournamentQuizAnswers } from "@/server/tournaments";
-import { buildForStatement, unusedSides, type ForSide } from "@/server/for-pick";
+import { buildForStatement, fillAnswerStatement, unusedSides, type ForSide } from "@/server/for-pick";
 
 const COLLECTION = "fakeOrRealGames";
 const STATUSES = ["pending", "active", "past"] as const;
@@ -388,7 +388,9 @@ export async function generateFakeOrRealGame(value: unknown) {
           question_id: question.id,
           title: built.title,
           category_name: allocation.name,
-          answer: built.answer,
+          answer: question.use_answer_statement
+            ? fillAnswerStatement(question.answer_template ?? "", built)
+            : built.answer,
           side,
           options: generatedOptions(side),
         });

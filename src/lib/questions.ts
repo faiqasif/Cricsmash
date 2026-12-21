@@ -247,6 +247,8 @@ export type Question = {
   used_formats?: string[];
   metric?: string;
   player_countries?: string[];
+  answer_template?: string;
+  use_answer_statement?: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -271,4 +273,6 @@ export type QuestionPayload = {
   option_4?: string;
   correct_option?: number;
   player_countries?: string[];
+  answer_template?: string;
+  use_answer_statement?: boolean;
 };

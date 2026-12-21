@@ -11,6 +11,8 @@ export type QuestionFormValues = {
   option_4: string;
   correct_option: string;
   player_countries: string[];
+  answer_template: string;
+  use_answer_statement: boolean;
 };
 
 const optionSchema = Yup.string()
@@ -29,6 +31,8 @@ export function questionInitialValues(question?: Question): QuestionFormValues {
     option_4: question?.option_4 ?? "",
     correct_option: question?.correct_option != null ? String(question.correct_option) : "",
     player_countries: question?.player_countries ?? [],
+    answer_template: question?.answer_template ?? "",
+    use_answer_statement: question?.use_answer_statement === true,
   };
 }
 
@@ -47,7 +51,25 @@ export function questionSchema(type: QuestionType) {
     option_3: Yup.string(),
     option_4: Yup.string(),
     correct_option: Yup.string(),
+    answer_template: Yup.string(),
+    use_answer_statement: Yup.boolean(),
   };
+
+  if (type === "for_template") {
+    return Yup.object({
+      ...base,
+      answer_template: Yup.string().when("use_answer_statement", {
+        is: true,
+        then: (schema) =>
+          schema
+            .trim()
+            .required("Enter the answer statement")
+            .min(8, "Enter at least 8 characters")
+            .max(500, "Must be 500 characters or fewer"),
+        otherwise: (schema) => schema.trim().max(500, "Must be 500 characters or fewer"),
+      }),
+    });
+  }
 
   if (!choiceQuestionSection(type)) {
     return Yup.object(base);
@@ -89,5 +111,9 @@ export function questionPayloadFromValues(
     payload.correct_option = Number.parseInt(values.correct_option, 10);
   }
   if (type === "player" || type === "for_template") payload.player_countries = values.player_countries;
+  if (type === "for_template") {
+    payload.use_answer_statement = values.use_answer_statement;
+    payload.answer_template = values.answer_template.trim();
+  }
   return payload;
 }

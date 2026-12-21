@@ -63,6 +63,8 @@ type StoredQuestion = {
   used_formats: string[];
   metric: string;
   player_countries: string[];
+  answer_template: string;
+  use_answer_statement: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -278,6 +280,10 @@ function readQuestion(id: string, data: Record<string, unknown>): Question {
     used_formats: usedFormats,
     metric: typeof data.metric === "string" ? data.metric : "",
     player_countries: readFormats(data.player_countries) ?? [],
+    answer_template: typeof data.answer_template === "string" ? data.answer_template : "",
+    use_answer_statement:
+      data.use_answer_statement === true ||
+      (data.use_answer_statement !== false && typeof data.answer_template === "string" && data.answer_template.trim().length > 0),
     created_at: typeof data.created_at === "string" ? data.created_at : "",
     updated_at: typeof data.updated_at === "string" ? data.updated_at : "",
   };
@@ -467,9 +473,36 @@ async function buildQuestion(value: unknown, existing?: Question): Promise<Store
     used_formats: existing?.used_formats ?? [],
     metric: existing?.metric ?? "",
     player_countries: readPlayerCountries(body.player_countries, type),
+    answer_template: readAnswerTemplate(body.answer_template, type, existing?.answer_template, body.use_answer_statement),
+    use_answer_statement: readUseAnswerStatement(body.use_answer_statement, type, existing?.use_answer_statement),
     created_at: existing?.created_at || now,
     updated_at: now,
   };
+}
+
+function readUseAnswerStatement(value: unknown, type: string, existing?: boolean) {
+  if (type !== "for_template") return false;
+  if (value == null) return existing === true;
+  if (typeof value !== "boolean") throw new CatalogInputError("Choose whether to use an answer statement");
+  return value;
+}
+
+function readAnswerTemplate(value: unknown, type: string, existing: string | undefined, useAnswer: unknown) {
+  if (type !== "for_template") return "";
+  const enabled = useAnswer === true;
+  if (value == null) {
+    const saved = existing ?? "";
+    if (enabled && (saved.trim().length < 8 || saved.trim().length > 500)) {
+      throw new CatalogInputError("Answer statement must be between 8 and 500 characters");
+    }
+    return saved;
+  }
+  if (typeof value !== "string") throw new CatalogInputError("Answer statement must be text");
+  const trimmed = value.trim();
+  if (trimmed.length > 500) throw new CatalogInputError("Answer statement must be 500 characters or fewer");
+  if (!enabled) return trimmed;
+  if (trimmed.length < 8) throw new CatalogInputError("Answer statement must be between 8 and 500 characters");
+  return trimmed;
 }
 
 export async function createQuestion(value: unknown) {
@@ -673,6 +706,8 @@ function questionToStored(question: Question): StoredQuestion {
     used_formats: question.used_formats ?? [],
     metric: question.metric ?? "",
     player_countries: question.player_countries ?? [],
+    answer_template: question.answer_template ?? "",
+    use_answer_statement: question.use_answer_statement === true,
     created_at: question.created_at,
     updated_at: question.updated_at,
   };
