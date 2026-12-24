@@ -480,15 +480,19 @@ async function buildQuestion(value: unknown, existing?: Question): Promise<Store
   };
 }
 
+function storesAnswerStatement(type: string) {
+  return type === "for_template" || type === "fake_or_real";
+}
+
 function readUseAnswerStatement(value: unknown, type: string, existing?: boolean) {
-  if (type !== "for_template") return false;
+  if (!storesAnswerStatement(type)) return false;
   if (value == null) return existing === true;
   if (typeof value !== "boolean") throw new CatalogInputError("Choose whether to use an answer statement");
   return value;
 }
 
 function readAnswerTemplate(value: unknown, type: string, existing: string | undefined, useAnswer: unknown) {
-  if (type !== "for_template") return "";
+  if (!storesAnswerStatement(type)) return "";
   const enabled = useAnswer === true;
   if (value == null) {
     const saved = existing ?? "";
@@ -597,6 +601,8 @@ export async function importFakeOrRealQuestions(value: unknown) {
         category_id: match.id,
         status: "active",
         correct_answer: record.correct_answer,
+        answer_template: record.answer_template,
+        use_answer_statement: record.use_answer_statement === true,
       });
       if (record.used === true) await setQuestionUsed(created.id, { used: true });
       saved.push({ row, id: created.id, title: created.title });

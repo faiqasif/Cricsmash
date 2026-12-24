@@ -60,6 +60,8 @@ export function FakeOrRealImport({ categoryName, onSaved }: { categoryName: stri
             row: row.row,
             title: row.title,
             correct_answer: row.correct_answer,
+            answer_template: row.answer_statement,
+            use_answer_statement: Boolean(row.answer_statement),
             category: row.category,
             used: row.used,
           })),
@@ -120,7 +122,7 @@ export function FakeOrRealImport({ categoryName, onSaved }: { categoryName: stri
             Import Fake or Real
           </h2>
           <p className="mt-2 text-sm text-zinc-400">
-            Columns are Statement title, Correct answer (Fake or Real), Category, and Status (used or unused). A blank category uses {categoryName}.
+            Columns are Statement title, Correct answer (Fake or Real), Answer statement, Category, and Status (used or unused). Leave Answer statement blank when you do not want one. A blank category uses {categoryName}.
           </p>
           <input
             ref={fileRef}
@@ -141,6 +143,7 @@ export function FakeOrRealImport({ categoryName, onSaved }: { categoryName: stri
                     <th className="px-3 py-2">Row</th>
                     <th className="px-3 py-2">Statement</th>
                     <th className="px-3 py-2">Answer</th>
+                    <th className="px-3 py-2">Answer statement</th>
                     <th className="px-3 py-2">Status</th>
                   </tr>
                 </thead>
@@ -153,6 +156,7 @@ export function FakeOrRealImport({ categoryName, onSaved }: { categoryName: stri
                         {row.error ? <p className="mt-1 text-xs text-red-300">{row.error}</p> : null}
                       </td>
                       <td className="px-3 py-2">{row.correct_answer || "—"}</td>
+                      <td className="px-3 py-2">{row.answer_statement || "—"}</td>
                       <td className="px-3 py-2">{row.used ? "used" : "unused"}</td>
                     </tr>
                   ))}

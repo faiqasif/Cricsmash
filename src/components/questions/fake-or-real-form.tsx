@@ -36,6 +36,9 @@ export function FakeOrRealForm({
   const [answer, setAnswer] = useState<"Fake" | "Real" | "">(
     question?.correct_option === 1 ? "Fake" : question?.correct_option === 2 ? "Real" : "",
   );
+  const [useAnswerStatement, setUseAnswerStatement] = useState(question?.use_answer_statement === true);
+  const [answerStatement, setAnswerStatement] = useState(question?.answer_template ?? "");
+  const [statementError, setStatementError] = useState("");
   const [status, setStatus] = useState<"active" | "inactive">(question?.status ?? "active");
   const [titleError, setTitleError] = useState("");
   const [answerError, setAnswerError] = useState("");
@@ -46,6 +49,8 @@ export function FakeOrRealForm({
     if (!question) return;
     setTitle(question.title);
     setAnswer(question.correct_option === 1 ? "Fake" : question.correct_option === 2 ? "Real" : "");
+    setUseAnswerStatement(question.use_answer_statement === true);
+    setAnswerStatement(question.answer_template ?? "");
     setStatus(question.status);
   }, [question]);
 
@@ -68,6 +73,13 @@ export function FakeOrRealForm({
     } else {
       setAnswerError("");
     }
+    const statement = answerStatement.trim();
+    if (useAnswerStatement && (statement.length < 8 || statement.length > 500)) {
+      setStatementError(statement.length > 500 ? "Must be 500 characters or fewer" : "Enter at least 8 characters");
+      invalid = true;
+    } else {
+      setStatementError("");
+    }
     if (invalid) return;
     setSaving(true);
     setFormError("");
@@ -80,6 +92,8 @@ export function FakeOrRealForm({
         status,
         correct_answer: answer,
         correct_option: answer === "Fake" ? 1 : 2,
+        use_answer_statement: useAnswerStatement,
+        answer_template: statement,
       };
       if (question) {
         await api(`/api/v1/questions/${question.id}`, { method: "PUT", body: JSON.stringify(body) });
@@ -148,6 +162,37 @@ export function FakeOrRealForm({
             })}
           </div>
           <ErrorText message={answerError} />
+        </div>
+        <div className="mt-8">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={useAnswerStatement}
+              onChange={(event) => setUseAnswerStatement(event.target.checked)}
+              className="mt-1 size-4 shrink-0 accent-[var(--purple)]"
+            />
+            <span>
+              <span className={labelClass}>Use an answer statement</span>
+              <span className="block text-sm text-zinc-500">
+                Optional. Turn this on to save the real answer that is shown with this statement.
+              </span>
+            </span>
+          </label>
+          {useAnswerStatement ? (
+            <label className="mt-4 block">
+              <span className={labelClass}>
+                Answer statement<span className="text-red-400">*</span>
+              </span>
+              <textarea
+                rows={4}
+                value={answerStatement}
+                onChange={(event) => setAnswerStatement(event.target.value)}
+                placeholder="e.g. Virat Kohli has scored 80 international centuries."
+                className={`${inputClass} resize-none ${statementError ? "border-red-500/50" : "border-white/8"}`}
+              />
+              <ErrorText message={statementError} />
+            </label>
+          ) : null}
         </div>
         <div className="mt-8">
           <span className={labelClass}>

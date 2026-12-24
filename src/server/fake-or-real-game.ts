@@ -412,7 +412,7 @@ export async function generateFakeOrRealGame(value: unknown) {
         question_id: question.id,
         title: question.title,
         category_name: allocation.name,
-        answer: "",
+        answer: question.use_answer_statement ? (question.answer_template ?? "") : "",
         options: statementOptions(question),
       });
     }
