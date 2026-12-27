@@ -94,7 +94,9 @@ export async function readFakeOrRealWorkbook(file: ArrayBuffer, fallbackCategory
     };
     const title = read("title");
     const answerText = read("answer");
-    const answerStatement = columns.has("answer_statement") ? read("answer_statement") : "";
+    const answerStatement = columns.has("answer_statement")
+      ? read("answer_statement").replace(/^\s*real\s*stat\s*[:\-–—]\s*/i, "").trim()
+      : "";
     const category = read("category") || fallbackCategory;
     const statusText = columns.has("used") ? read("used") : "";
     if (!title && !answerText && !answerStatement && !read("category") && !statusText) return;

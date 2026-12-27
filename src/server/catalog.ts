@@ -1,5 +1,6 @@
 import { deleteDocument, getDocument, listDocuments, queryDocuments, setDocument } from "@/lib/firebase";
 import type { Category, CategoryListResponse, Question, QuestionListResponse, QuestionStatus, QuestionType } from "@/lib/questions";
+import { CHOICE_QUESTION_TYPES } from "@/lib/question-types";
 import { resolvePlayerMetric, slotFormats } from "@/server/quiz-metrics";
 
 const CATEGORIES = "categories";
@@ -9,7 +10,7 @@ const GENERAL_NAME = "General Questions";
 const RECENT_NAME = "Recent Matches";
 const FAMOUS_NAME = "Famous Matches";
 const GUESS_MATCH_NAME = "Guess the Match";
-const CHOICE_TYPES = new Set(["general", "recent_match", "famous_match", "guess_match"]);
+const CHOICE_TYPES = CHOICE_QUESTION_TYPES;
 const FOR_SECTION_NAMES: Record<string, string> = {
   general: "FoR General Questions",
   recent_match: "FoR Recent Matches",
@@ -116,7 +117,7 @@ export async function listCategories(input: { q: string; page: number; pageSize:
   };
 }
 
-const QUIZ_TYPES = new Set(["player", "general", "tournament"]);
+const QUIZ_TYPES = new Set(["player", "tournament", ...CHOICE_TYPES]);
 
 export async function quizCategories() {
   const [categories, docs] = await Promise.all([
@@ -280,7 +281,7 @@ function readQuestion(id: string, data: Record<string, unknown>): Question {
     used_formats: usedFormats,
     metric: typeof data.metric === "string" ? data.metric : "",
     player_countries: readFormats(data.player_countries) ?? [],
-    answer_template: typeof data.answer_template === "string" ? data.answer_template : "",
+    answer_template: typeof data.answer_template === "string" ? stripRealStatPrefix(data.answer_template) : "",
     use_answer_statement:
       data.use_answer_statement === true ||
       (data.use_answer_statement !== false && typeof data.answer_template === "string" && data.answer_template.trim().length > 0),
@@ -491,18 +492,23 @@ function readUseAnswerStatement(value: unknown, type: string, existing?: boolean
   return value;
 }
 
+/** Drops a leading "Real stat:" label so only the statement itself is stored. */
+export function stripRealStatPrefix(value: string) {
+  return value.replace(/^\s*real\s*stat\s*[:\-–—]\s*/i, "").trim();
+}
+
 function readAnswerTemplate(value: unknown, type: string, existing: string | undefined, useAnswer: unknown) {
   if (!storesAnswerStatement(type)) return "";
   const enabled = useAnswer === true;
   if (value == null) {
-    const saved = existing ?? "";
+    const saved = stripRealStatPrefix(existing ?? "");
     if (enabled && (saved.trim().length < 8 || saved.trim().length > 500)) {
       throw new CatalogInputError("Answer statement must be between 8 and 500 characters");
     }
     return saved;
   }
   if (typeof value !== "string") throw new CatalogInputError("Answer statement must be text");
-  const trimmed = value.trim();
+  const trimmed = stripRealStatPrefix(value);
   if (trimmed.length > 500) throw new CatalogInputError("Answer statement must be 500 characters or fewer");
   if (!enabled) return trimmed;
   if (trimmed.length < 8) throw new CatalogInputError("Answer statement must be between 8 and 500 characters");

@@ -1,6 +1,7 @@
 import type { DailyQuizPlayer } from "@/lib/daily-quiz";
 import type { Question } from "@/lib/questions";
 import { fillTournamentTitle } from "@/lib/questions";
+import { isChoiceQuestion } from "@/lib/question-types";
 import type { Player } from "@/lib/players";
 import { buildStatQuestion, categoryRoles } from "@/server/quiz-pick";
 import { resolvePlayerMetric, slotFormats } from "@/server/quiz-metrics";
@@ -222,7 +223,7 @@ export function pickPlayerCategory(input: {
   for (const question of input.questions) {
     if (question.category_id !== input.categoryId || question.status !== "active") continue;
     templates += 1;
-    if (question.type === "general") {
+    if (isChoiceQuestion(question.type)) {
       if (!textOptions(question)) continue;
       const slot = { question, format: "", metric: "general" };
       const last = input.generalLastUsed.get(question.id) ?? null;

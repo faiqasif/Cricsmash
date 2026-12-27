@@ -3,6 +3,7 @@ import type { DailyQuiz, DailyQuizAnswer, DailyQuizItem, DailyQuizListResponse, 
 import { allQuestions, getCategory, saveQuestionUsage } from "@/server/catalog";
 import { CatalogInputError, CatalogNotFoundError } from "@/server/catalog";
 import type { Question } from "@/lib/questions";
+import { isChoiceQuestion } from "@/lib/question-types";
 import type { Player } from "@/lib/players";
 import { getPlayer, listActivePlayers, listAllPlayers } from "@/server/players";
 import { correctPlayerIndexes, FIXED_ANSWER_METRICS, formatOptionStat, playerStatValue } from "@/server/quiz-metrics";
@@ -382,7 +383,7 @@ export async function generateDailyQuiz(value: unknown) {
   if (quizDate < todayUTC() && !existing) throw new CatalogInputError("Quiz date cannot be in the past");
   const uses = formatUses(questions, quizzes);
   if (existing) forgetQuizFormats(uses, existing.items, quizzes.filter((quiz) => quiz.id !== existing.id));
-  const generalLastUsed = new Map(questions.filter((question) => question.type === "general").map((question) => [question.id, question.last_used_on]));
+  const generalLastUsed = new Map(questions.filter((question) => isChoiceQuestion(question.type)).map((question) => [question.id, question.last_used_on]));
   if (existing) {
     for (const item of existing.items) {
       if (item.kind === "general" && item.question_id) generalLastUsed.set(item.question_id, null);
@@ -406,7 +407,7 @@ export async function generateDailyQuiz(value: unknown) {
   const today = todayUTC();
   for (const allocation of allocations) {
     const active = questions.filter((question) => question.category_id === allocation.category_id && question.status === "active");
-    const hasPlayer = active.some((question) => question.type === "player" || question.type === "general");
+    const hasPlayer = active.some((question) => question.type === "player" || isChoiceQuestion(question.type));
     const hasTournament = active.some((question) => question.type === "tournament");
     if (!hasPlayer && answers.some((answer) => answer.questionCategoryId === allocation.category_id && answer.questionStatus === "active")) {
       const picked = pickTournamentCategory(answers, allocation.category_id, allocation.count, quizDate);
@@ -475,7 +476,7 @@ export async function generateDailyQuiz(value: unknown) {
       });
       continue;
     }
-    if (question.type !== "general") continue;
+    if (!isChoiceQuestion(question.type)) continue;
     const last = generalLastUsed.get(question.id) ?? null;
     if (last === question.last_used_on) continue;
     await saveQuestionUsage(question, { used: last === today, lastUsedOn: last, usedFormats: [] });
@@ -564,29 +565,26 @@ export async function deleteDailyQuiz(id: string) {
   const snap = await getDocument(COLLECTION, id);
   if (!snap) throw new CatalogNotFoundError("Daily quiz not found.");
   const quiz = readQuiz(snap.id, snap.data);
-  const questions = await allQuestions();
-  const quizzes = await allQuizzes();
-  const uses = formatUses(questions, quizzes);
-  forgetQuizFormats(uses, quiz.items, quizzes.filter((item) => item.id !== quiz.id));
-  for (const question of questions) {
-    const onQuiz = quiz.items.some((item) => item.question_id === question.id);
-    if (!onQuiz) continue;
-    if (question.type === "player") {
-      const formats = [...(uses.get(question.id) ?? [])];
-      await saveQuestionUsage(question, {
-        used: formats.length > 0,
-        lastUsedOn: formats.length > 0 ? question.last_used_on : null,
-        usedFormats: formats,
-      });
-    }
-    if (question.type === "general") {
-      await saveQuestionUsage(question, { used: false, lastUsedOn: null, usedFormats: [] });
-    }
+  // Every question on a deleted quiz goes back to unused, whatever its category or type,
+  // including every format of a player question.
+  const onQuiz = new Set(quiz.items.map((item) => item.question_id).filter(Boolean));
+  for (const question of await allQuestions()) {
+    if (!onQuiz.has(question.id)) continue;
+    if (!question.used && !question.last_used_on && (question.used_formats ?? []).length === 0) continue;
+    await saveQuestionUsage(question, { used: false, lastUsedOn: null, usedFormats: [] });
   }
+  // Tournament answers this quiz used: matched by question and tournament, or stamped with the quiz date.
+  const tournamentPairs = new Set(
+    quiz.items.filter((item) => item.kind === "tournament").map((item) => `${item.question_id}|${(item.country ?? "").trim()}`),
+  );
   const answers = await listTournamentQuizAnswers();
   await saveTournamentAnswerDates(
     answers
-      .filter((answer) => answer.lastUsedOn === quiz.quiz_date)
+      .filter(
+        (answer) =>
+          answer.lastUsedOn &&
+          (answer.lastUsedOn === quiz.quiz_date || tournamentPairs.has(`${answer.questionId}|${answer.tournamentName.trim()}`)),
+      )
       .map((answer) => ({ tournamentId: answer.tournamentId, answerId: answer.id, lastUsedOn: null })),
   );
   await deleteDocument(COLLECTION, id);
