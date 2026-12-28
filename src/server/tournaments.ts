@@ -276,7 +276,15 @@ export async function listTournaments(input: { q: string; used: string; page: nu
   const page = Number.isFinite(input.page) && input.page > 0 ? Math.floor(input.page) : 1;
   const pageSize = Number.isFinite(input.pageSize) && input.pageSize > 0 ? Math.min(Math.floor(input.pageSize), 50) : 5;
   const q = input.q.trim().toLowerCase();
-  const filtered = (await allTournaments()).filter((item) => {
+  const tournaments = await allTournaments();
+  const questionCounts = tournaments.reduce(
+    (sum, item) => {
+      const { total_questions, used } = counts(item.answers);
+      return { total: sum.total + total_questions, used: sum.used + used, unused: sum.unused + total_questions - used };
+    },
+    { total: 0, used: 0, unused: 0 },
+  );
+  const filtered = tournaments.filter((item) => {
     if (q && !item.name.toLowerCase().includes(q)) return false;
     const usedCount = counts(item.answers).used;
     if (used === "yes" && usedCount === 0) return false;
@@ -292,6 +300,7 @@ export async function listTournaments(input: { q: string; used: string; page: nu
     page,
     page_size: pageSize,
     total_pages: totalPages,
+    question_counts: questionCounts,
   };
 }
 

@@ -35,6 +35,8 @@ export type TournamentListResponse = {
   page: number;
   page_size: number;
   total_pages: number;
+  /** Questions (assigned answers) across every tournament, ignoring search and filters. */
+  question_counts?: { total: number; used: number; unused: number };
 };
 
 export type TournamentPayload = {

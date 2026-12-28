@@ -14,6 +14,7 @@ function padIndex(index: number) {
 type TournamentsTableProps = {
   tournaments: TournamentListItem[];
   total: number;
+  questionCounts?: { total: number; used: number; unused: number };
   loading: boolean;
   query: string;
   used: string;
@@ -32,6 +33,7 @@ type TournamentsTableProps = {
 export function TournamentsTable({
   tournaments,
   total,
+  questionCounts,
   loading,
   query,
   used,
@@ -70,6 +72,19 @@ export function TournamentsTable({
             <p className="mt-1 text-sm text-zinc-500">
               Create and manage all tournaments at one place.
             </p>
+            {questionCounts ? (
+              <div className="mt-3 flex flex-wrap gap-2 text-sm" aria-label="Tournament question usage">
+                <span className="rounded-full border border-white/10 bg-[#0c0c10] px-3 py-1 text-zinc-300">
+                  Total questions <span className="font-semibold text-white">{questionCounts.total}</span>
+                </span>
+                <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-emerald-200">
+                  Used <span className="font-semibold">{questionCounts.used}</span>
+                </span>
+                <span className="rounded-full border border-purple/40 bg-purple/10 px-3 py-1 text-violet-200">
+                  Unused <span className="font-semibold">{questionCounts.unused}</span>
+                </span>
+              </div>
+            ) : null}
           </div>
         </div>
         <HeaderActions />

@@ -460,9 +460,13 @@ export async function deleteFakeOrRealGame(id: string) {
   const snap = await getDocument(COLLECTION, id);
   if (!snap) throw new CatalogNotFoundError("Fake or Real game not found.");
   const game = readGame(snap.id, snap.data);
-  const questions = await allQuestions();
-  const games = await allGames();
-  await syncUsage(questions, games, game.quiz_date, game, []);
+  // Every statement and template on a deleted game goes back to unused, even if another game also uses it.
+  const onGame = new Set(game.items.map((item) => item.question_id).filter(Boolean));
+  for (const question of await allQuestions()) {
+    if (!onGame.has(question.id)) continue;
+    if (!question.used && !question.last_used_on && (question.used_formats ?? []).length === 0) continue;
+    await saveQuestionUsage(question, { used: false, lastUsedOn: null, usedFormats: [] });
+  }
   await deleteDocument(COLLECTION, id);
 }
 

@@ -10,6 +10,7 @@ import type { TournamentListItem, TournamentListResponse } from "@/lib/tournamen
 export default function TournamentsPage() {
   const [tournaments, setTournaments] = useState<TournamentListItem[]>([]);
   const [total, setTotal] = useState(0);
+  const [questionCounts, setQuestionCounts] = useState<TournamentListResponse["question_counts"]>();
   const [totalPages, setTotalPages] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize] = useState(5);
@@ -36,6 +37,7 @@ export default function TournamentsPage() {
       }
       setTournaments(data.items);
       setTotal(data.total);
+      setQuestionCounts(data.question_counts);
       setTotalPages(data.total_pages);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load tournaments.");
@@ -64,6 +66,7 @@ export default function TournamentsPage() {
       <TournamentsTable
         tournaments={tournaments}
         total={total}
+        questionCounts={questionCounts}
         loading={loading}
         query={query}
         used={used}
