@@ -130,7 +130,7 @@ export default function GuessStatVersionsPage() {
 
       <p className="mt-4 text-sm text-zinc-500">
         {pendingCount === 0
-          ? "No Guess the Player Stats questions are waiting. Saves stay here until you create a version."
+          ? "No Guess the Stat questions are waiting. Saves stay here until you create a version."
           : `${pendingCount} question${pendingCount === 1 ? "" : "s"} will be included in version ${nextVersion || "1.00"}.`}
         {jsonPath
           ? ` Phones download ${jsonPath} from Storage when this version changes. Only the latest 3 files are kept.`

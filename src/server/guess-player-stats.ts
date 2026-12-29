@@ -189,6 +189,48 @@ export async function createGuessPlayerStat(value: unknown) {
   return toResponse(id, { question, answer, created_at: now, updated_at: now });
 }
 
+const IMPORT_LIMIT = 500;
+
+/**
+ * Saves rows from an Excel import. Each saved row is queued for the next stat version,
+ * exactly like a question added by hand. Rows whose question already exists (or repeats
+ * an earlier row of the same file) are reported as failed instead of saved twice.
+ */
+export async function importGuessPlayerStats(value: unknown) {
+  const body = asRecord(value, "Import body is invalid.");
+  if (!Array.isArray(body.questions) || body.questions.length === 0) throw new GuessStatInputError("Add at least one question.");
+  if (body.questions.length > IMPORT_LIMIT) throw new GuessStatInputError(`Import up to ${IMPORT_LIMIT} questions at a time.`);
+  const key = (question: string) => question.trim().toLowerCase().replace(/\s+/g, " ");
+  const seen = new Set(
+    (await listDocuments(COLLECTION)).map((doc) => key(typeof doc.data.question === "string" ? doc.data.question : "")),
+  );
+  const saved: { row: number; id: string; question: string }[] = [];
+  const failed: { row: number; message: string }[] = [];
+  const writes: ReturnType<typeof replaceWrite>[] = [];
+  const now = new Date().toISOString();
+  for (const entry of body.questions) {
+    const record = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
+    const row = typeof record.row === "number" ? record.row : 0;
+    try {
+      const question = text(record.question, 4, 500, "Question");
+      const answer = text(typeof record.answer === "number" ? String(record.answer) : record.answer, 1, 120, "Correct answer");
+      if (seen.has(key(question))) throw new GuessStatInputError("This question already exists.");
+      seen.add(key(question));
+      const id = crypto.randomUUID();
+      writes.push(
+        replaceWrite(COLLECTION, id, { question, answer, created_at: now, updated_at: now }),
+        replaceWrite(PENDING, id, { question_id: id, op: "upsert", question, answer, created: true, updated_at: now }),
+      );
+      saved.push({ row, id, question });
+    } catch (err) {
+      failed.push({ row, message: err instanceof GuessStatInputError ? err.message : "This row could not be saved." });
+    }
+  }
+  // Firestore allows 500 writes per commit; each question is two writes.
+  for (let index = 0; index < writes.length; index += 400) await commitWrites(writes.slice(index, index + 400));
+  return { saved, failed };
+}
+
 export async function updateGuessPlayerStat(id: string, value: unknown) {
   const existing = await getDocument(COLLECTION, id);
   if (!existing) throw new GuessStatNotFoundError();

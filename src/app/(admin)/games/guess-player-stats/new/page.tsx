@@ -15,7 +15,7 @@ export default function NewGuessPlayerStatPage() {
     <div>
       <p className="mb-4 text-sm text-zinc-500">
         <Link href="/games/guess-player-stats" className="hover:text-zinc-300">
-          Guess the Player Stats
+          Guess the Stat
         </Link>
         <span className="mx-1.5">/</span>
         <span className="text-white">New question</span>

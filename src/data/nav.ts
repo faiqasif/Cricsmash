@@ -42,7 +42,7 @@ export const navItems: NavItem[] = [
   { label: "Guess the Match", href: "/questions/guess-match", icon: Swords },
   { label: "Games", href: "/games", icon: Gamepad2 },
   { label: "Feed", href: "/feed", icon: Newspaper },
-  { label: "Guess the Player Stats", href: "/games/guess-player-stats", icon: Target },
+  { label: "Guess the Stat", href: "/games/guess-player-stats", icon: Target },
   { label: "Stat Version Numbers", href: "/guess-stat-versions", icon: ListOrdered },
   { label: "Settings", href: "/settings", icon: Settings },
 ];

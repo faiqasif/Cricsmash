@@ -40,7 +40,7 @@ export const GAME_CARDS: GameCard[] = [
   },
   {
     slug: "guess-player-stats",
-    title: "Guess the Player Stats",
+    title: "Guess the Stat",
     description: "Write a question and the correct stat. Phones keep a local copy.",
     href: "/games/guess-player-stats",
     image: "/games/quiz.jpg",

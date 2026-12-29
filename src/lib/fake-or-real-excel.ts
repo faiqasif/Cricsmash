@@ -10,7 +10,8 @@ export type FakeOrRealRow = {
 
 const HEADERS = ["Statement title", "Correct answer", "Answer statement", "Category", "Status"];
 
-function cellText(value: unknown) {
+/** Plain text of an exceljs cell value: rich text, hyperlinks and formula results included. */
+export function cellText(value: unknown): string {
   if (value == null) return "";
   if (typeof value === "object") {
     const cell = value as { text?: unknown; richText?: { text?: unknown }[]; result?: unknown };

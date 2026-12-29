@@ -6,6 +6,7 @@ import { Menu, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { HeaderActions } from "@/components/layout/header-actions";
 import { useOpenMenu } from "@/components/layout/admin-shell";
 import { ConfirmDeleteModal, openConfirm } from "@/components/ui/confirm-delete-modal";
+import { GuessStatImport } from "@/components/games/guess-stat-import";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { ApiError } from "@/lib/api";
 import { deleteGuessPlayerStat, listGuessPlayerStats, type GuessPlayerStat } from "@/lib/guess-player-stats";
@@ -66,7 +67,7 @@ export default function GuessPlayerStatsPage() {
           Games
         </Link>
         <span className="mx-1.5">/</span>
-        <span className="text-white">Guess the Player Stats</span>
+        <span className="text-white">Guess the Stat</span>
       </p>
 
       <div className="flex flex-col gap-4 rounded-[28px] bg-[#14141a] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
@@ -80,15 +81,16 @@ export default function GuessPlayerStatsPage() {
             <Menu className="size-5" />
           </button>
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-white">Guess the Player Stats</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-white">Guess the Stat</h1>
             <p className="mt-1 text-sm text-zinc-400">Write a question and the correct answer. Phones store both locally.</p>
             <p className="mt-0.5 text-xs text-zinc-500">
               New, edited, and deleted questions are included the next time you create a stat version.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <HeaderActions />
+          <GuessStatImport onSaved={load} />
           <Link
             href="/games/guess-player-stats/new"
             className="inline-flex h-12 items-center gap-2 rounded-full bg-purple px-5 text-sm font-medium text-white"
@@ -136,7 +138,7 @@ export default function GuessPlayerStatsPage() {
             ) : empty ? (
               <tr>
                 <td colSpan={4} className="px-6 py-10 text-center text-zinc-500">
-                  No questions yet. Add one, then create a stat version so phones can download it.
+                  No questions yet. Add one or import an Excel file, then create a stat version so phones can download it.
                 </td>
               </tr>
             ) : (
