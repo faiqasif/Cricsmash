@@ -104,10 +104,16 @@ export function currentStatRelease(catalog: Record<string, unknown> | undefined,
   return releaseForStatInteger(currentInteger) ?? "";
 }
 
+/** Most questions one stat version can hold; keeps the version record well under Firestore's 1 MiB document limit. */
+export const MAX_WAITING = 1000;
+const COMMIT_SIZE = 400;
+
 export async function publishQueuedStatVersion() {
   const questions = await listPendingStatQuestions();
   if (!questions.length) throw new GuessStatInputError("No stat questions are waiting for a version.");
-  if (questions.length > 150) throw new GuessStatInputError("Create a version before more than 150 stat questions are waiting.");
+  if (questions.length > MAX_WAITING) {
+    throw new GuessStatInputError(`${questions.length} stat questions are waiting; one version can hold up to ${MAX_WAITING}.`);
+  }
   const now = new Date().toISOString();
   const catalog = await getDocument("playerCatalog", "current");
   const currentInteger = wholeNumber(catalog?.data.guess_the_stat_version_number, 0);
@@ -142,9 +148,16 @@ export async function publishQueuedStatVersion() {
       created_at: now,
     }),
     catalogWrite,
-    ...questions.map((item) => deleteWrite(PENDING, item.id)),
   ];
-  await commitWrites(writes);
+  // Firestore takes at most 500 writes per commit. The version record, the catalog and the first
+  // batch of waiting-list deletes commit together; the rest of the waiting list is cleared after.
+  // If a later batch fails, those questions stay waiting and are simply included again next version
+  // (phones download the full stats file, so repeating an upsert or delete is harmless).
+  const clears = questions.map((item) => deleteWrite(PENDING, item.id));
+  await commitWrites([...writes, ...clears.slice(0, COMMIT_SIZE - writes.length)]);
+  for (let index = COMMIT_SIZE - writes.length; index < clears.length; index += COMMIT_SIZE) {
+    await commitWrites(clears.slice(index, index + COMMIT_SIZE));
+  }
   return { guess_the_stat_version_number: nextVersion, release_version: release, count: questions.length, stats_json_path: statsPath };
 }
 
@@ -200,6 +213,12 @@ export async function importGuessPlayerStats(value: unknown) {
   const body = asRecord(value, "Import body is invalid.");
   if (!Array.isArray(body.questions) || body.questions.length === 0) throw new GuessStatInputError("Add at least one question.");
   if (body.questions.length > IMPORT_LIMIT) throw new GuessStatInputError(`Import up to ${IMPORT_LIMIT} questions at a time.`);
+  const waiting = (await listDocuments(PENDING)).length;
+  if (waiting + body.questions.length > MAX_WAITING) {
+    throw new GuessStatInputError(
+      `${waiting} questions are already waiting for a stat version. Create a version first, or import at most ${Math.max(MAX_WAITING - waiting, 0)} now.`,
+    );
+  }
   const key = (question: string) => question.trim().toLowerCase().replace(/\s+/g, " ");
   const seen = new Set(
     (await listDocuments(COLLECTION)).map((doc) => key(typeof doc.data.question === "string" ? doc.data.question : "")),
